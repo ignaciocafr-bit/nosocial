@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Flame, PlusSquare, MessageSquare, User, Heart, Disc3, Upload, Send,
+  Flame, PlusSquare, MessageSquare, User, Heart, Upload, Send,
   Tag, Lock, Sparkles, LogOut, Check, Search, X, MapPin, ExternalLink,
-  Calendar, Plus, Edit3, Music, Camera, Radio, Play, Square, Volume2, VolumeX,
+  Calendar, Plus, Edit3, Music, Camera, Play, Square, Volume2, VolumeX,
+  Bookmark, ShoppingBag,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -11,6 +12,74 @@ const RADIO_STATIONS = [
   { id: 'nts2', name: 'NTS 2 // ARCHIVE', url: 'https://stream-relay-geo.ntslive.net/stream2' },
   { id: 'rinse', name: 'RINSE FM // UK', url: 'https://admin.stream.rinse.fm/proxy/rinse_uk/stream' },
 ];
+
+const BRAND_LINKS = {
+  'Rick Owens': 'https://www.rickowens.eu',
+  'Rick Owens DRKSHDW': 'https://www.rickowens.eu',
+  'Maison Margiela': 'https://www.maisonmargiela.com',
+  'MM6 Maison Margiela': 'https://www.maisonmargiela.com',
+  'Enfants Riches Déprimés': 'https://enfantsrichesdeprimes.com',
+  'Boris Bidjan Saberi': 'https://borisbidjansaberi.com',
+  'Guidi': 'https://guidi.it',
+  'Ann Demeulemeester': 'https://anndemeulemeester.com',
+  'Yohji Yamamoto': 'https://theshopyohjiyamamoto.com',
+  'Number (N)ine': 'https://www.grailed.com/designers/number-n-ine',
+  'Undercover': 'https://undercoverism.com',
+  'Comme des Garçons': 'https://www.comme-des-garcons.com',
+  'Kapital': 'https://www.kapital-webshop.jp',
+  'Visvim': 'https://shop.visvim.com',
+  'Hysteric Glamour': 'https://store.hystericglamour.jp',
+  'Neighborhood': 'https://www.neighborhood.jp',
+  'WTAPS': 'https://www.wtaps.com',
+  'BAPE': 'https://eu.bape.com',
+  'Cav Empt': 'https://www.cavempt.com',
+  'Kiko Kostadinov': 'https://kikokostadinov.com',
+  'Jean Paul Gaultier': 'https://fashion.jeanpaulgaultier.com',
+  'Balenciaga': 'https://www.balenciaga.com',
+  'Vetements': 'https://vetements.com',
+  'Raf Simons': 'https://www.grailed.com/designers/raf-simons',
+  'Helmut Lang': 'https://www.helmutlang.com',
+  'Prada': 'https://www.prada.com',
+  'Miu Miu': 'https://www.miumiu.com',
+  'Saint Laurent': 'https://www.ysl.com',
+  'Celine': 'https://www.celine.com',
+  'Dior': 'https://www.dior.com',
+  'Acne Studios': 'https://www.acnestudios.com',
+  'Dries Van Noten': 'https://www.driesvannoten.com',
+  'Vivienne Westwood': 'https://www.viviennewestwood.com',
+  'Martine Rose': 'https://martine-rose.com',
+  'Y/Project': 'https://www.yproject.fr',
+  'Diesel': 'https://es.diesel.com',
+  'Our Legacy': 'https://www.ourlegacy.com',
+  'Dsquared2': 'https://www.dsquared2.com',
+  'True Religion': 'https://www.truereligion.com',
+  'Chrome Hearts': 'https://www.chromehearts.com',
+  'Gallery Dept.': 'https://gallerydept.com',
+  'Carhartt WIP': 'https://www.carhartt-wip.com',
+  'Supreme': 'https://shop.supreme.com',
+  'Palace': 'https://shop-eu.palaceskateboards.com',
+  'Stüssy': 'https://eu.stussy.com',
+  'Corteiz': 'https://www.crtz.xyz',
+  'Timberland': 'https://www.timberland.es',
+  'Harley-Davidson': 'https://www.harley-davidson.com',
+  'New Rock': 'https://www.newrock.com',
+  'Dr. Martens': 'https://www.drmartens.com',
+  'Salomon': 'https://www.salomon.com',
+  'Nike': 'https://www.nike.com/es',
+  'Adidas': 'https://www.adidas.es',
+  "Arc'teryx": 'https://arcteryx.com',
+  'Stone Island': 'https://www.stoneisland.com',
+  'C.P. Company': 'https://www.cpcompany.com',
+  'Oakley': 'https://www.oakley.com',
+  'Gentle Monster': 'https://www.gentlemonster.com',
+  'Zara': 'https://www.zara.com/es',
+};
+
+function getBrandShopUrl(brandName) {
+  if (!brandName) return null;
+  if (BRAND_LINKS[brandName]) return BRAND_LINKS[brandName];
+  return `https://www.grailed.com/shop?query=${encodeURIComponent(brandName)}`;
+}
 
 const DEFAULT_ARCHIVE_BRANDS = [
   'Rick Owens', 'Rick Owens DRKSHDW', 'Maison Margiela', 'MM6 Maison Margiela',
@@ -60,19 +129,21 @@ const DEFAULT_ARCHIVE_BRANDS = [
 export default function App() {
   const [activeTab, setActiveTab] = useState('feed');
   const [posts, setPosts] = useState([]);
+  const [allProfiles, setAllProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [totalMembers, setTotalMembers] = useState(0);
 
-  // Radio Underground Persistente
+  // Radio Underground
   const audioRef = useRef(null);
   const [stationIndex, setStationIndex] = useState(0);
   const [isRadioPlaying, setIsRadioPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [radioError, setRadioError] = useState(false);
 
-  // Edición de perfil + Buscador de canciones
+  // Perfil + edición + canción + pestaña Posts/Saved
+  const [profileSubTab, setProfileSubTab] = useState('posts');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editBio, setEditBio] = useState('');
   const [editSong, setEditSong] = useState('');
@@ -83,9 +154,12 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
+  // Buscador unificado (usuarios + marcas + posts)
   const [selectedTag, setSelectedTag] = useState('');
+  const [selectedUsername, setSelectedUsername] = useState('');
   const [tagSearch, setTagSearch] = useState('');
 
+  // Eventos / Mapa
   const [events, setEvents] = useState([]);
   const [selectedCity, setSelectedCity] = useState('Todas');
   const [eventSearch, setEventSearch] = useState('');
@@ -98,21 +172,28 @@ export default function App() {
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);
 
+  // Auth
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [authError, setAuthError] = useState('');
 
+  // Nuevo post
   const [file, setFile] = useState(null);
   const [caption, setCaption] = useState('');
   const [archiveTag, setArchiveTag] = useState('');
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
+  const [postLocation, setPostLocation] = useState('');
+  const [eventTag, setEventTag] = useState('');
+  const [showEventSuggestions, setShowEventSuggestions] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  // DMs, Likes y Guardados
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [respectedIds, setRespectedIds] = useState([]);
+  const [savedPostIds, setSavedPostIds] = useState([]);
 
   const currentStation = RADIO_STATIONS[stationIndex];
 
@@ -120,19 +201,26 @@ export default function App() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       const currentUser = session?.user ?? null;
       setUser(currentUser);
-      if (currentUser) fetchProfile(currentUser.id);
+      if (currentUser) {
+        fetchProfile(currentUser.id);
+        fetchSavedPosts(currentUser.id);
+      }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
       setUser(currentUser);
-      if (currentUser) fetchProfile(currentUser.id);
-      else setProfile(null);
+      if (currentUser) {
+        fetchProfile(currentUser.id);
+        fetchSavedPosts(currentUser.id);
+      } else {
+        setProfile(null);
+        setSavedPostIds([]);
+      }
     });
-    fetchPosts(); fetchMessages(); fetchEvents();
+    fetchPosts(); fetchMessages(); fetchEvents(); fetchAllProfiles();
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
-  // Control de la radio
   function toggleRadio() {
     const audio = audioRef.current;
     if (!audio) return;
@@ -143,10 +231,7 @@ export default function App() {
     } else {
       audio.src = currentStation.url;
       audio.muted = isMuted;
-      audio.play().then(() => setIsRadioPlaying(true)).catch(() => {
-        setRadioError(true);
-        setIsRadioPlaying(false);
-      });
+      audio.play().then(() => setIsRadioPlaying(true)).catch(() => { setRadioError(true); setIsRadioPlaying(false); });
     }
   }
 
@@ -154,10 +239,9 @@ export default function App() {
     const nextIdx = (stationIndex + 1) % RADIO_STATIONS.length;
     setStationIndex(nextIdx);
     setRadioError(false);
-    const audio = audioRef.current;
-    if (audio && isRadioPlaying) {
-      audio.src = RADIO_STATIONS[nextIdx].url;
-      audio.play().catch(() => setRadioError(true));
+    if (audioRef.current && isRadioPlaying) {
+      audioRef.current.src = RADIO_STATIONS[nextIdx].url;
+      audioRef.current.play().catch(() => setRadioError(true));
     }
   }
 
@@ -167,12 +251,8 @@ export default function App() {
     if (audioRef.current) audioRef.current.muted = next;
   }
 
-  // Buscador de canciones en tiempo real
   useEffect(() => {
-    if (!isEditingProfile || !editSong.trim() || editSong.trim().length < 2) {
-      setSongResults([]);
-      return;
-    }
+    if (!isEditingProfile || !editSong.trim() || editSong.trim().length < 2) { setSongResults([]); return; }
     const timer = setTimeout(async () => {
       setSearchingSong(true);
       try {
@@ -183,6 +263,32 @@ export default function App() {
     }, 350);
     return () => clearTimeout(timer);
   }, [editSong, isEditingProfile]);
+
+  async function fetchAllProfiles() {
+    try {
+      const { data } = await supabase.from('profiles').select('id, username, avatar_url, member_number');
+      if (data) setAllProfiles(data);
+    } catch (err) { console.error(err); }
+  }
+
+  async function fetchSavedPosts(userId) {
+    try {
+      const { data } = await supabase.from('saved_posts').select('post_id').eq('user_id', userId);
+      if (data) setSavedPostIds(data.map((r) => r.post_id));
+    } catch (err) { console.error(err); }
+  }
+
+  async function toggleSavePost(postId) {
+    if (!user) { setActiveTab('profile'); return; }
+    const isSaved = savedPostIds.includes(postId);
+    if (isSaved) {
+      setSavedPostIds((prev) => prev.filter((id) => id !== postId));
+      await supabase.from('saved_posts').delete().match({ user_id: user.id, post_id: postId });
+    } else {
+      setSavedPostIds((prev) => [...prev, postId]);
+      await supabase.from('saved_posts').insert([{ user_id: user.id, post_id: postId }]);
+    }
+  }
 
   async function fetchProfile(userId) {
     try {
@@ -212,7 +318,7 @@ export default function App() {
       const { error: updateError } = await supabase.from('profiles').update({ avatar_url: urlData.publicUrl }).eq('id', user.id);
       if (updateError) throw updateError;
       setProfile((prev) => ({ ...prev, avatar_url: urlData.publicUrl }));
-    } catch (err) { alert('Error subiendo foto: ' + err.message); } finally { setUploadingAvatar(false); }
+    } catch (err) { alert('ERROR: ' + err.message); } finally { setUploadingAvatar(false); }
   }
 
   async function handleSaveProfile(e) {
@@ -227,7 +333,7 @@ export default function App() {
       if (error) throw error;
       setProfile((prev) => ({ ...prev, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }));
       setIsEditingProfile(false);
-    } catch (err) { alert('Error guardando perfil: ' + err.message); } finally { setSavingProfile(false); }
+    } catch (err) { alert('ERROR: ' + err.message); } finally { setSavingProfile(false); }
   }
 
   async function toggleAttendedEvent(eventTitle) {
@@ -248,19 +354,18 @@ export default function App() {
 
   async function fetchMessages() {
     try {
-      const { data, error } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
-      if (!error && data) setMessages(data);
+      const { data } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
+      if (data) setMessages(data);
     } catch (err) { console.error(err); }
   }
 
   async function fetchEvents() {
     try {
-      const { data, error } = await supabase.from('events').select('*').order('city', { ascending: true });
-      if (!error && data) setEvents(data);
+      const { data } = await supabase.from('events').select('*').order('city', { ascending: true });
+      if (data) setEvents(data);
     } catch (err) { console.error(err); }
   }
-
-  const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
+    const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
 
   const filteredEvents = useMemo(() => {
     const q = eventSearch.trim().toLowerCase();
@@ -307,7 +412,8 @@ export default function App() {
       else map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 13 });
     }
   }, [activeTab, filteredEvents, selectedCity, eventSearch]);
-    async function handleAddEvent(e) {
+
+  async function handleAddEvent(e) {
     e.preventDefault();
     if (!user) { setActiveTab('profile'); return; }
     const latNum = parseFloat(newEvent.lat);
@@ -337,13 +443,35 @@ export default function App() {
     return allAvailableTags.filter((t) => t.toLowerCase().includes(q));
   }, [archiveTag, allAvailableTags]);
 
+  // Coincidencias en tiempo real para el buscador unificado (Usuarios + Marcas)
+  const searchQueryClean = tagSearch.trim().toLowerCase();
+  const matchedUsers = useMemo(() => {
+    if (!searchQueryClean || selectedTag || selectedUsername) return [];
+    const q = searchQueryClean.replace(/^@/, '');
+    return allProfiles.filter((p) => p.username?.toLowerCase().includes(q)).slice(0, 5);
+  }, [searchQueryClean, allProfiles, selectedTag, selectedUsername]);
+
+  const matchedBrands = useMemo(() => {
+    if (!searchQueryClean || selectedTag || selectedUsername) return [];
+    return allAvailableTags.filter((b) => b.toLowerCase().includes(searchQueryClean)).slice(0, 5);
+  }, [searchQueryClean, allAvailableTags, selectedTag, selectedUsername]);
+
   const filteredPosts = useMemo(() => {
+    if (selectedUsername) {
+      return posts.filter((p) => p.profiles?.username?.toLowerCase() === selectedUsername.toLowerCase());
+    }
     const filter = (selectedTag || tagSearch).trim().toLowerCase();
     if (!filter) return posts;
-    return posts.filter((p) => p.archive_tag?.toLowerCase().includes(filter));
-  }, [posts, selectedTag, tagSearch]);
+    return posts.filter((p) =>
+      p.archive_tag?.toLowerCase().includes(filter) ||
+      p.profiles?.username?.toLowerCase().includes(filter.replace(/^@/, '')) ||
+      p.location?.toLowerCase().includes(filter) ||
+      p.event_tag?.toLowerCase().includes(filter)
+    );
+  }, [posts, selectedTag, selectedUsername, tagSearch]);
 
   const myPosts = useMemo(() => (user ? posts.filter((p) => p.user_id === user.id) : []), [posts, user]);
+  const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
 
   async function handleAuth(e) {
     e.preventDefault();
@@ -358,6 +486,7 @@ export default function App() {
           now_playing: '', favorite_brands: [], attended_events: [],
         }]);
         await fetchProfile(data.user.id);
+        await fetchAllProfiles();
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -384,11 +513,16 @@ export default function App() {
       const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(fileName);
       const mediaType = file.type.startsWith('video') ? 'video' : 'image';
       const { error: insertError } = await supabase.from('posts').insert([{
-        user_id: user.id, media_url: publicUrlData.publicUrl, media_type: mediaType,
-        caption, archive_tag: archiveTag.trim() || null,
+        user_id: user.id,
+        media_url: publicUrlData.publicUrl,
+        media_type: mediaType,
+        caption,
+        archive_tag: archiveTag.trim() || null,
+        location: postLocation.trim() || null,
+        event_tag: eventTag.trim() || null,
       }]);
       if (insertError) throw insertError;
-      setFile(null); setCaption(''); setArchiveTag('');
+      setFile(null); setCaption(''); setArchiveTag(''); setPostLocation(''); setEventTag('');
       await fetchPosts();
       setActiveTab('feed');
     } catch (err) {
@@ -418,7 +552,12 @@ export default function App() {
   }
 
   function openTagFeed(tag) {
-    setSelectedTag(tag); setTagSearch(''); setActiveTab('feed');
+    setSelectedUsername(''); setSelectedTag(tag); setTagSearch(''); setActiveTab('feed');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function openUserFeed(uname) {
+    setSelectedTag(''); setSelectedUsername(uname); setTagSearch(''); setActiveTab('feed');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -434,7 +573,7 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-[#050505] border-b border-white/25">
         <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
           <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedTag(''); setTagSearch(''); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
+            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
               NO//SOCIAL
             </button>
             <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">
@@ -466,9 +605,7 @@ export default function App() {
             </button>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button onClick={nextStation} className="text-white/50 hover:text-white border border-white/15 px-1.5 py-0.5">
-              CH+
-            </button>
+            <button onClick={nextStation} className="text-white/50 hover:text-white border border-white/15 px-1.5 py-0.5">CH+</button>
             <button onClick={toggleMute} className="text-white/70 hover:text-white">
               {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
@@ -477,7 +614,7 @@ export default function App() {
       </header>
 
       <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24">
-        {/* FEED */}
+        {/* FEED + BUSCADOR UNIFICADO */}
         {activeTab === 'feed' && (
           <div className="space-y-6">
             <div className="space-y-2">
@@ -485,27 +622,81 @@ export default function App() {
                 <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="SEARCH ARCHIVE TAG // BRAND"
-                  value={selectedTag || tagSearch}
-                  onChange={(e) => { setSelectedTag(''); setTagSearch(e.target.value); }}
+                  placeholder="SEARCH @USER, BRAND OR TAG..."
+                  value={selectedTag || selectedUsername ? (selectedTag || `@${selectedUsername}`) : tagSearch}
+                  onChange={(e) => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(e.target.value); }}
                   className="w-full bg-[#0a0a0a] border border-white/25 rounded-none pl-9 pr-8 py-2 text-[11px] tracking-wider uppercase focus:outline-none focus:border-white"
                 />
-                {(selectedTag || tagSearch) && (
-                  <button onClick={() => { setSelectedTag(''); setTagSearch(''); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white">
+                {(selectedTag || selectedUsername || tagSearch) && (
+                  <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
+
+              {/* Resultados rápidos de Usuarios y Marcas */}
+              {(matchedUsers.length > 0 || matchedBrands.length > 0) && (
+                <div className="border border-white/25 bg-[#0a0a0a] divide-y divide-white/10">
+                  {matchedUsers.length > 0 && (
+                    <div className="p-2 space-y-1">
+                      <div className="text-[9px] uppercase tracking-[0.2em] text-white/40 px-1">USERS</div>
+                      {matchedUsers.map((u) => (
+                        <button key={u.id} type="button" onClick={() => openUserFeed(u.username)} className="w-full flex items-center gap-2 px-1.5 py-1.5 text-left text-[11px] uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                          {u.avatar_url ? (
+                            <img src={u.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/20 grayscale" />
+                          ) : (
+                            <div className="w-5 h-5 bg-white/10 flex items-center justify-center text-[9px] font-bold">{(u.username || 'U')[0].toUpperCase()}</div>
+                          )}
+                          <span className="font-bold">@{u.username}</span>
+                          {u.member_number && <span className="ml-auto text-[9px] opacity-60">#{String(u.member_number).padStart(3, '0')}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {matchedBrands.length > 0 && (
+                    <div className="p-2 space-y-1">
+                      <div className="text-[9px] uppercase tracking-[0.2em] text-white/40 px-1">BRANDS // SHOP</div>
+                      {matchedBrands.map((b) => (
+                        <div key={b} className="flex items-center justify-between gap-2 px-1.5 py-1 hover:bg-white/5">
+                          <button type="button" onClick={() => openTagFeed(b)} className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-left truncate hover:underline">
+                            <Tag className="w-2.5 h-2.5 shrink-0" /><span className="truncate">{b}</span>
+                          </button>
+                          <a href={getBrandShopUrl(b)} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                            <ShoppingBag className="w-2.5 h-2.5" />SHOP ↗
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Banner activo cuando se filtra por Marca (incluye enlace de compra) */}
               {selectedTag && (
-                <div className="flex items-center justify-between px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
-                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest">
-                    <Tag className="w-3 h-3" />
-                    <span>{selectedTag}</span>
+                <div className="flex items-center justify-between gap-2 px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest min-w-0">
+                    <Tag className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{selectedTag}</span>
                     <span className="opacity-60">[{filteredPosts.length}]</span>
                   </div>
-                  <button onClick={() => setSelectedTag('')} className="text-[10px] uppercase tracking-widest underline font-bold">
-                    CLEAR
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a href={getBrandShopUrl(selectedTag)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#050505] text-[#f4f4f4] text-[9px] uppercase tracking-widest font-bold">
+                      SHOP ↗
+                    </a>
+                    <button onClick={() => setSelectedTag('')} className="text-[10px] uppercase tracking-widest underline font-bold">CLEAR</button>
+                  </div>
+                </div>
+              )}
+
+              {/* Banner activo cuando se filtra por Usuario */}
+              {selectedUsername && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest">
+                    <User className="w-3 h-3" />
+                    <span>@{selectedUsername}</span>
+                    <span className="opacity-60">[{filteredPosts.length}]</span>
+                  </div>
+                  <button onClick={() => setSelectedUsername('')} className="text-[10px] uppercase tracking-widest underline font-bold">CLEAR</button>
                 </div>
               )}
             </div>
@@ -516,9 +707,9 @@ export default function App() {
               <div className="border border-white/20 p-8 text-center space-y-3 bg-[#0a0a0a]">
                 <Sparkles className="w-5 h-5 mx-auto text-white/40" />
                 <p className="text-xs tracking-widest uppercase text-white/70">
-                  {selectedTag || tagSearch ? `NO ENTRIES FOR "${selectedTag || tagSearch}"` : 'ARCHIVE EMPTY'}
+                  {selectedTag || selectedUsername || tagSearch ? 'NO MATCHING ENTRIES' : 'ARCHIVE EMPTY'}
                 </p>
-                {!(selectedTag || tagSearch) && (
+                {!(selectedTag || selectedUsername || tagSearch) && (
                   <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em]">
                     UPLOAD FIRST ENTRY
                   </button>
@@ -527,34 +718,65 @@ export default function App() {
             ) : (
               filteredPosts.map((post) => {
                 const isRespected = respectedIds.includes(post.id);
+                const isSaved = savedPostIds.includes(post.id);
                 return (
                   <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
                     <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
-                      {post.profiles?.avatar_url ? (
-                        <img src={post.profiles.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
-                      ) : (
-                        <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">
-                          {(post.profiles?.username || 'A')[0].toUpperCase()}
-                        </div>
-                      )}
-                      <span className="text-[11px] font-bold tracking-widest uppercase">@{post.profiles?.username || 'anon'}</span>
+                      <button type="button" onClick={() => post.profiles?.username && openUserFeed(post.profiles.username)} className="flex items-center gap-2 hover:underline">
+                        {post.profiles?.avatar_url ? (
+                          <img src={post.profiles.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
+                        ) : (
+                          <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">
+                            {(post.profiles?.username || 'A')[0].toUpperCase()}
+                          </div>
+                        )}
+                        <span className="text-[11px] font-bold tracking-widest uppercase">@{post.profiles?.username || 'anon'}</span>
+                      </button>
                       {post.is_locked && <Lock className="w-3 h-3 text-white/50 ml-auto" />}
                     </div>
+
                     {post.media_type === 'video' ? (
                       <video src={post.media_url} controls className="w-full max-h-[440px] object-cover bg-black" />
                     ) : (
                       <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
                     )}
+
                     <div className="p-3 space-y-2.5">
-                      {post.archive_tag && (
-                        <button type="button" onClick={() => openTagFeed(post.archive_tag)} className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 text-white/90 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
-                          <Tag className="w-2.5 h-2.5" />{post.archive_tag}
-                        </button>
-                      )}
+                      <div className="flex flex-wrap gap-1.5 items-center">
+                        {post.archive_tag && (
+                          <>
+                            <button type="button" onClick={() => openTagFeed(post.archive_tag)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 text-white/90 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                              <Tag className="w-2.5 h-2.5" />{post.archive_tag}
+                            </button>
+                            <a href={getBrandShopUrl(post.archive_tag)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-1.5 py-0.5 border border-white/20 text-white/60 hover:text-white hover:border-white transition">
+                              <ShoppingBag className="w-2.5 h-2.5" />SHOP ↗
+                            </a>
+                          </>
+                        )}
+                        {post.location && (
+                          <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/20 text-white/70">
+                            <MapPin className="w-2.5 h-2.5" />{post.location}
+                          </span>
+                        )}
+                        {post.event_tag && (
+                          <button
+                            type="button"
+                            onClick={() => { setSelectedCity('Todas'); setEventSearch(post.event_tag); setActiveTab('map'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                            className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/35 bg-white/5 text-white hover:bg-[#f4f4f4] hover:text-[#050505] transition"
+                          >
+                            <Calendar className="w-2.5 h-2.5" />{post.event_tag}
+                          </button>
+                        )}
+                      </div>
+
                       {post.caption && <p className="text-xs text-[#f4f4f4]/90 leading-relaxed">{post.caption}</p>}
-                      <div className="pt-1">
+
+                      <div className="pt-1 flex items-center justify-between gap-2">
                         <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
                           <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />{isRespected ? 'RESPECTED' : 'RESPECT'}
+                        </button>
+                        <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
+                          <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
                         </button>
                       </div>
                     </div>
@@ -667,6 +889,28 @@ export default function App() {
                 </div>
               )}
             </div>
+
+            <input type="text" placeholder="LOCATION // CITY (EJ: MADRID)" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
+
+            <div className="relative">
+              <input type="text" placeholder="TAG EVENT // PARTY (OPTIONAL)" value={eventTag}
+                onFocus={() => setShowEventSuggestions(true)} onBlur={() => setTimeout(() => setShowEventSuggestions(false), 150)}
+                onChange={(e) => { setEventTag(e.target.value); setShowEventSuggestions(true); }}
+                className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
+              {showEventSuggestions && (
+                <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-[#0a0a0a] border border-white/30">
+                  {events
+                    .filter((ev) => !eventTag.trim() || ev.title.toLowerCase().includes(eventTag.trim().toLowerCase()))
+                    .map((ev) => (
+                      <button key={ev.id} type="button" onMouseDown={() => { setEventTag(ev.title); if (!postLocation.trim()) setPostLocation(ev.city); setShowEventSuggestions(false); }} className="w-full text-left px-3 py-2 text-[11px] uppercase tracking-wider text-white/80 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center justify-between border-b border-white/10 last:border-0">
+                        <span className="truncate">{ev.title}</span>
+                        <span className="text-[9px] opacity-60 shrink-0 ml-2">{ev.city}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
+
             <button type="submit" disabled={uploading || !file || !user} className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em] disabled:opacity-30">
               {uploading ? 'UPLOADING...' : 'PUBLISH'}
             </button>
@@ -735,12 +979,7 @@ export default function App() {
                       {profile?.bio && <p className="text-xs text-white/85 whitespace-pre-line">{profile.bio}</p>}
 
                       {profile?.now_playing && (
-                        <a
-                          href={`https://open.spotify.com/search/${encodeURIComponent(profile.now_playing)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-between gap-2 text-[11px] px-3 py-2 border border-white/25 bg-[#050505] hover:border-white transition uppercase tracking-wider"
-                        >
+                        <a href={`https://open.spotify.com/search/${encodeURIComponent(profile.now_playing)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 text-[11px] px-3 py-2 border border-white/25 bg-[#050505] hover:border-white transition uppercase tracking-wider">
                           <div className="flex items-center gap-2 min-w-0">
                             <Music className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate">{profile.now_playing}</span>
@@ -783,15 +1022,10 @@ export default function App() {
                       </div>
                       <div className="relative">
                         <label className="text-[9px] uppercase tracking-widest text-white/50 block mb-1">TRACK (SEARCH SPOTIFY / APPLE)</label>
-                        <input
-                          type="text"
-                          placeholder="ARTIST OR TRACK..."
-                          value={editSong}
-                          onFocus={() => setShowSongDropdown(true)}
-                          onBlur={() => setTimeout(() => setShowSongDropdown(false), 180)}
+                        <input type="text" placeholder="ARTIST OR TRACK..." value={editSong}
+                          onFocus={() => setShowSongDropdown(true)} onBlur={() => setTimeout(() => setShowSongDropdown(false), 180)}
                           onChange={(e) => { setEditSong(e.target.value); setShowSongDropdown(true); }}
-                          className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white"
-                        />
+                          className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
                         {showSongDropdown && (searchingSong || songResults.length > 0) && (
                           <div className="absolute z-20 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-[#0a0a0a] border border-white/35">
                             {searchingSong ? (
@@ -800,12 +1034,7 @@ export default function App() {
                               songResults.map((track) => {
                                 const label = `${track.artistName} - ${track.trackName}`;
                                 return (
-                                  <button
-                                    key={track.trackId}
-                                    type="button"
-                                    onMouseDown={() => { setEditSong(label); setShowSongDropdown(false); }}
-                                    className="w-full text-left px-2.5 py-2 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2.5 border-b border-white/10 last:border-0"
-                                  >
+                                  <button key={track.trackId} type="button" onMouseDown={() => { setEditSong(label); setShowSongDropdown(false); }} className="w-full text-left px-2.5 py-2 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2.5 border-b border-white/10 last:border-0">
                                     <img src={track.artworkUrl60} alt="" className="w-8 h-8 object-cover shrink-0 grayscale" />
                                     <div className="min-w-0">
                                       <div className="text-[11px] font-bold truncate uppercase">{track.trackName}</div>
@@ -837,24 +1066,37 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* GRID DE POSTS DEL USUARIO */}
+                {/* PESTAÑAS POSTS / SAVED */}
                 <div className="space-y-2">
-                  <h3 className="text-[10px] uppercase tracking-[0.2em] text-white/60 font-bold">ARCHIVE [{myPosts.length}]</h3>
-                  {myPosts.length === 0 ? (
-                    <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">NO ENTRIES</div>
-                  ) : (
-                    <div className="grid grid-cols-3 gap-px bg-white/15 border border-white/15">
-                      {myPosts.map((p) => (
-                        <div key={p.id} className="aspect-square bg-[#050505] overflow-hidden">
-                          {p.media_type === 'video' ? (
-                            <video src={p.media_url} className="w-full h-full object-cover" />
-                          ) : (
-                            <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <div className="grid grid-cols-2 border border-white/20">
+                    <button onClick={() => setProfileSubTab('posts')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition ${profileSubTab === 'posts' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
+                      ARCHIVE [{myPosts.length}]
+                    </button>
+                    <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
+                      SAVED [{savedPostsList.length}]
+                    </button>
+                  </div>
+
+                  {(() => {
+                    const list = profileSubTab === 'posts' ? myPosts : savedPostsList;
+                    return list.length === 0 ? (
+                      <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">
+                        {profileSubTab === 'posts' ? 'NO ENTRIES' : 'NO SAVED POSTS'}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-px bg-white/15 border border-white/15">
+                        {list.map((p) => (
+                          <div key={p.id} className="aspect-square bg-[#050505] overflow-hidden">
+                            {p.media_type === 'video' ? (
+                              <video src={p.media_url} className="w-full h-full object-cover" />
+                            ) : (
+                              <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </>
             ) : (
