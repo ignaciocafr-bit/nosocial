@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = 'PEGA_AQUI_TU_PROJECT_URL'
-const supabaseKey = 'PEGA_AQUI_TU_PUBLISHABLE_KEY'
+const supabaseUrl = https://yjxmjorgxoesunsjjotb.supabase.co
+const supabaseKey = sb_publishable_IYtH_8vGcOa0Wv6L-gzTBw_KfpFhEze
 
 export const supabase = createClient(supabaseUrl, supabaseKey)
