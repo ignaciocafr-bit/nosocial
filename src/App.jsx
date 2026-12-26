@@ -8,9 +8,10 @@ import {
 import { supabase } from './supabaseClient';
 
 const RADIO_STATIONS = [
-  { id: 'nts1', name: 'NTS 1 // LONDON', url: 'https://stream-relay-geo.ntslive.net/stream' },
-  { id: 'nts2', name: 'NTS 2 // ARCHIVE', url: 'https://stream-relay-geo.ntslive.net/stream2' },
-  { id: 'rinse', name: 'RINSE FM // UK', url: 'https://admin.stream.rinse.fm/proxy/rinse_uk/stream' },
+  { id: 'nts-dark', name: 'NTS // DARK & ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
+  { id: 'nts-main', name: 'NTS // EXP & SYNTH', url: 'https://stream-relay-geo.ntslive.net/stream' },
+  { id: 'soma-drone', name: 'SOMA // DRONE & AMBIENT', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
+  { id: 'soma-dark', name: 'SOMA // DARK ELECTRO', url: 'https://ice1.somafm.com/cliqhop-128-mp3' },
 ];
 
 const BRAND_LINKS = {
@@ -382,9 +383,20 @@ export default function App() {
   async function fetchPosts() {
     setLoading(true);
     try {
-      const { data, error } = await supabase.from('posts').select('*, profiles(username, now_playing, avatar_url)').order('created_at', { ascending: false });
-      if (!error && data) setPosts(data);
-    } catch (err) { console.error(err); } finally { setLoading(false); }
+      const { data, error } = await supabase
+        .from('posts')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        alert('FETCH ERROR: ' + error.message);
+        return;
+      }
+      if (data) setPosts(data);
+    } catch (err) {
+      alert('FETCH CATCH: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function fetchMessages() {
@@ -478,6 +490,12 @@ export default function App() {
     return allAvailableTags.filter((t) => t.toLowerCase().includes(q));
   }, [archiveTag, allAvailableTags]);
 
+  const profilesById = useMemo(() => {
+    const map = {};
+    allProfiles.forEach((p) => { map[p.id] = p; });
+    return map;
+  }, [allProfiles]);
+
   const searchQueryClean = tagSearch.trim().toLowerCase();
   const matchedUsers = useMemo(() => {
     if (!searchQueryClean || selectedTag || selectedUsername) return [];
@@ -496,17 +514,23 @@ export default function App() {
       : posts;
 
     if (selectedUsername) {
-      return basePosts.filter((p) => p.profiles?.username?.toLowerCase() === selectedUsername.toLowerCase());
+      return basePosts.filter((p) => {
+        const uname = p.profiles?.username || profilesById[p.user_id]?.username;
+        return uname?.toLowerCase() === selectedUsername.toLowerCase();
+      });
     }
     const filter = (selectedTag || tagSearch).trim().toLowerCase();
     if (!filter) return basePosts;
-    return basePosts.filter((p) =>
-      p.archive_tag?.toLowerCase().includes(filter) ||
-      p.profiles?.username?.toLowerCase().includes(filter.replace(/^@/, '')) ||
-      p.location?.toLowerCase().includes(filter) ||
-      p.event_tag?.toLowerCase().includes(filter)
-    );
-  }, [posts, selectedTag, selectedUsername, tagSearch, feedMode, myFollowingIds, user]);
+    return basePosts.filter((p) => {
+      const uname = p.profiles?.username || profilesById[p.user_id]?.username || '';
+      return (
+        p.archive_tag?.toLowerCase().includes(filter) ||
+        uname.toLowerCase().includes(filter.replace(/^@/, '')) ||
+        p.location?.toLowerCase().includes(filter) ||
+        p.event_tag?.toLowerCase().includes(filter)
+      );
+    });
+  }, [posts, selectedTag, selectedUsername, tagSearch, feedMode, myFollowingIds, user, profilesById]);
 
   const myPosts = useMemo(() => (user ? posts.filter((p) => p.user_id === user.id) : []), [posts, user]);
   const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
@@ -763,18 +787,20 @@ export default function App() {
               filteredPosts.map((post) => {
                 const isRespected = respectedIds.includes(post.id);
                 const isSaved = savedPostIds.includes(post.id);
+                const authorProfile = post.profiles || profilesById[post.user_id];
+                const authorName = authorProfile?.username || 'anon';
                 return (
                   <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
                     <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
-                      <button type="button" onClick={() => post.profiles?.username && openUserFeed(post.profiles.username)} className="flex items-center gap-2 hover:underline">
-                        {post.profiles?.avatar_url ? (
-                          <img src={post.profiles.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
+                      <button type="button" onClick={() => authorProfile?.username && openUserFeed(authorProfile.username)} className="flex items-center gap-2 hover:underline">
+                        {authorProfile?.avatar_url ? (
+                          <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
                         ) : (
                           <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">
-                            {(post.profiles?.username || 'A')[0].toUpperCase()}
+                            {authorName[0].toUpperCase()}
                           </div>
                         )}
-                        <span className="text-[11px] font-bold tracking-widest uppercase">@{post.profiles?.username || 'anon'}</span>
+                        <span className="text-[11px] font-bold tracking-widest uppercase">@{authorName}</span>
                       </button>
 
                       {user && post.user_id !== user.id && (
