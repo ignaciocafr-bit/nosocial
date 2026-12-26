@@ -3,11 +3,126 @@ import {
   Flame, PlusSquare, MessageSquare, User, Heart, Upload, Send,
   Tag, Lock, Sparkles, LogOut, Check, Search, X, MapPin, ExternalLink,
   Calendar, Plus, Edit3, Music, Camera, Play, Square, Volume2, VolumeX,
-  Bookmark, ShoppingBag, Trash2, Share2, ArrowLeft, Film,
+  Bookmark, ShoppingBag, Trash2, Share2, ArrowLeft, Film, Settings,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
+const LANG_STORAGE_KEY = 'nosocial_lang_v1';
+
+const UI_TEXT = {
+  es: {
+    loading: 'CARGANDO ARCHIVE...',
+    noMatches: 'SIN RESULTADOS',
+    emptyArchive: 'ARCHIVE VACÍO',
+    uploadFirst: 'SUBIR PRIMER ENTRY',
+    loginRequired: 'INICIA SESIÓN EN PERFIL',
+    selectMedia: 'SELECCIONAR IMAGEN / VÍDEO (MÁX. 50MB)',
+    publish: 'PUBLICAR',
+    uploading: 'SUBIENDO...',
+    comments: 'COMMENTS',
+    writeComment: 'ESCRIBIR COMMENT...',
+    loginComment: 'ENTRA PARA COMENTAR',
+    settings: 'AJUSTES',
+    language: 'IDIOMA',
+    followingList: 'SIGUIENDO A',
+    noFollowing: 'AÚN NO SIGUES A NADIE',
+    mediaAll: 'TODO',
+    mediaImage: 'FOTO',
+    mediaVideo: 'VÍDEO',
+    allCities: 'TODAS LAS CIUDADES',
+    sortTop: 'TOP',
+    sortNew: 'RECIENTES',
+    backProfile: 'VOLVER A MI PERFIL',
+    logout: 'CERRAR SESIÓN',
+    saveProfile: 'GUARDAR PERFIL',
+    saving: 'GUARDANDO...',
+    noOtherUsers: 'NO HAY OTROS USUARIOS',
+    sendToDm: 'ENVIAR POR DM',
+    close: 'CERRAR',
+    tabFeed: 'Feed',
+    tabMap: 'Mapa',
+    tabUpload: 'Subir',
+    tabDms: 'DMs',
+    tabProfile: 'Perfil',
+    compactCards: 'TARJETAS COMPACTAS EN DMs',
+    autoMuteRadio: 'SILENCIAR RADIO AL INICIAR',
+  },
+  en: {
+    loading: 'LOADING ARCHIVE...',
+    noMatches: 'NO MATCHING ENTRIES',
+    emptyArchive: 'ARCHIVE EMPTY',
+    uploadFirst: 'UPLOAD FIRST ENTRY',
+    loginRequired: 'LOGIN REQUIRED IN PROFILE',
+    selectMedia: 'SELECT IMAGE / VIDEO (MAX 50MB)',
+    publish: 'PUBLISH',
+    uploading: 'UPLOADING...',
+    comments: 'COMMENTS',
+    writeComment: 'WRITE COMMENT...',
+    loginComment: 'LOGIN TO COMMENT',
+    settings: 'SETTINGS',
+    language: 'LANGUAGE',
+    followingList: 'FOLLOWING',
+    noFollowing: 'NOT FOLLOWING ANYONE YET',
+    mediaAll: 'ALL',
+    mediaImage: 'IMAGE',
+    mediaVideo: 'VIDEO',
+    allCities: 'ALL CITIES',
+    sortTop: 'TOP',
+    sortNew: 'NEWEST',
+    backProfile: 'BACK TO MY PROFILE',
+    logout: 'LOGOUT',
+    saveProfile: 'SAVE PROFILE',
+    saving: 'SAVING...',
+    noOtherUsers: 'NO OTHER USERS YET',
+    sendToDm: 'SEND TO DM',
+    close: 'CLOSE',
+    tabFeed: 'Feed',
+    tabMap: 'Map',
+    tabUpload: 'Upload',
+    tabDms: 'DMs',
+    tabProfile: 'Profile',
+    compactCards: 'COMPACT CARDS IN DMs',
+    autoMuteRadio: 'MUTE RADIO ON START',
+  },
+  fr: {
+    loading: 'CHARGEMENT ARCHIVE...',
+    noMatches: 'AUCUN RÉSULTAT',
+    emptyArchive: 'ARCHIVE VIDE',
+    uploadFirst: 'PUBLIER LE PREMIER ENTRY',
+    loginRequired: 'CONNEXION REQUISE DANS PROFIL',
+    selectMedia: 'CHOISIR IMAGE / VIDÉO (MAX 50MB)',
+    publish: 'PUBLIER',
+    uploading: 'ENVOI...',
+    comments: 'COMMENTS',
+    writeComment: 'ÉCRIRE UN COMMENT...',
+    loginComment: 'CONNECTEZ-VOUS',
+    settings: 'PARAMÈTRES',
+    language: 'LANGUE',
+    followingList: 'ABONNEMENTS',
+    noFollowing: 'AUCUN ABONNEMENT',
+    mediaAll: 'TOUT',
+    mediaImage: 'IMAGE',
+    mediaVideo: 'VIDÉO',
+    allCities: 'TOUTES LES VILLES',
+    sortTop: 'TOP',
+    sortNew: 'RÉCENTS',
+    backProfile: 'RETOUR MON PROFIL',
+    logout: 'DÉCONNEXION',
+    saveProfile: 'ENREGISTRER PROFIL',
+    saving: 'ENREGISTREMENT...',
+    noOtherUsers: 'AUCUN AUTRE UTILISATEUR',
+    sendToDm: 'ENVOYER EN DM',
+    close: 'FERMER',
+    tabFeed: 'Feed',
+    tabMap: 'Carte',
+    tabUpload: 'Publier',
+    tabDms: 'DMs',
+    tabProfile: 'Profil',
+    compactCards: 'CARTES COMPACTES EN DMs',
+    autoMuteRadio: 'COUPER RADIO AU DÉMARRAGE',
+  },
+};
 
 const RADIO_STATIONS = [
   { id: 'nts-dark', name: 'NTS // DARK & ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
@@ -138,17 +253,34 @@ const DEFAULT_ARCHIVE_BRANDS = [
 export default function App() {
   const [activeTab, setActiveTab] = useState('feed');
   const [posts, setPosts] = useState([]);
+  const [allRespects, setAllRespects] = useState([]);
   const [allProfiles, setAllProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [totalMembers, setTotalMembers] = useState(0);
 
+  // Ajustes locales (idioma + preferencias)
+  const [lang, setLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      return saved && UI_TEXT[saved] ? saved : 'es';
+    } catch {
+      return 'es';
+    }
+  });
+  const [compactDmCards, setCompactDmCards] = useState(false);
+  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
+
+  const t = UI_TEXT[lang] || UI_TEXT.es;
+
+  useEffect(() => {
+    try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {}
+  }, [lang]);
+
   // Perfil de otro usuario & modal de post completo
   const [viewingProfileId, setViewingProfileId] = useState(null);
   const [selectedPostModal, setSelectedPostModal] = useState(null);
-
-  // Modal para elegir destinatario al compartir por DM
   const [sharePostTarget, setSharePostTarget] = useState(null);
 
   // Comentarios & respects de comentarios
@@ -175,10 +307,14 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  // Buscador unificado
+  // Buscador y filtros del feed
   const [selectedTag, setSelectedTag] = useState('');
   const [selectedUsername, setSelectedUsername] = useState('');
+  const [selectedFollowingUserId, setSelectedFollowingUserId] = useState('');
   const [tagSearch, setTagSearch] = useState('');
+  const [sortMode, setSortMode] = useState('popular'); // 'popular' | 'new'
+  const [mediaFilter, setMediaFilter] = useState('all'); // 'all' | 'image' | 'video'
+  const [locationFilter, setLocationFilter] = useState('');
 
   // Eventos / Mapa
   const [events, setEvents] = useState([]);
@@ -211,7 +347,7 @@ export default function App() {
   const [showEventSuggestions, setShowEventSuggestions] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  // DMs (conversación 1-a-1), Likes, Guardados y Follows
+  // DMs, Likes, Guardados y Follows
   const [messages, setMessages] = useState([]);
   const [selectedDmUserId, setSelectedDmUserId] = useState('');
   const [newMessage, setNewMessage] = useState('');
@@ -229,6 +365,7 @@ export default function App() {
       if (currentUser) {
         fetchProfile(currentUser.id);
         fetchSavedPosts(currentUser.id);
+        fetchMyRespects(currentUser.id);
       }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -237,38 +374,50 @@ export default function App() {
       if (currentUser) {
         fetchProfile(currentUser.id);
         fetchSavedPosts(currentUser.id);
+        fetchMyRespects(currentUser.id);
       } else {
         setProfile(null);
         setSavedPostIds([]);
+        setRespectedIds([]);
       }
     });
-    fetchPosts(); fetchMessages(); fetchEvents(); fetchAllProfiles(); fetchFollows(); fetchComments(); fetchCommentRespects();
+    fetchPosts(); fetchAllRespects(); fetchMessages(); fetchEvents(); fetchAllProfiles(); fetchFollows(); fetchComments(); fetchCommentRespects();
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
   useEffect(() => {
-    if (!file) {
-      setPreviewUrl('');
-      return;
-    }
+    if (!file) { setPreviewUrl(''); return; }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
+  async function fetchAllRespects() {
+    try {
+      const { data } = await supabase.from('respects').select('post_id, user_id');
+      if (data) setAllRespects(data);
+    } catch (err) { console.error(err); }
+  }
+
+  async function fetchMyRespects(userId) {
+    try {
+      const { data } = await supabase.from('respects').select('post_id').eq('user_id', userId);
+      if (data) setRespectedIds(data.map((r) => r.post_id));
+    } catch (err) { console.error(err); }
+  }
+
+  const respectCountByPost = useMemo(() => {
+    const map = {};
+    allRespects.forEach((r) => { map[r.post_id] = (map[r.post_id] || 0) + 1; });
+    return map;
+  }, [allRespects]);
+
   function toggleRadio() {
     const audio = audioRef.current;
     if (!audio) return;
     setRadioError(false);
-    if (isRadioPlaying) {
-      audio.pause();
-      setIsRadioPlaying(false);
-      return;
-    }
-    if (currentStation.externalUrl) {
-      window.open(currentStation.externalUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
+    if (isRadioPlaying) { audio.pause(); setIsRadioPlaying(false); return; }
+    if (currentStation.externalUrl) { window.open(currentStation.externalUrl, '_blank', 'noopener,noreferrer'); return; }
     audio.src = currentStation.url;
     audio.muted = isMuted;
     audio.play().then(() => setIsRadioPlaying(true)).catch(() => { setRadioError(true); setIsRadioPlaying(false); });
@@ -280,13 +429,8 @@ export default function App() {
     setStationIndex(nextIdx);
     setRadioError(false);
     if (audioRef.current && isRadioPlaying) {
-      if (nextSt.externalUrl) {
-        audioRef.current.pause();
-        setIsRadioPlaying(false);
-      } else {
-        audioRef.current.src = nextSt.url;
-        audioRef.current.play().catch(() => setRadioError(true));
-      }
+      if (nextSt.externalUrl) { audioRef.current.pause(); setIsRadioPlaying(false); }
+      else { audioRef.current.src = nextSt.url; audioRef.current.play().catch(() => setRadioError(true)); }
     }
   }
 
@@ -334,11 +478,7 @@ export default function App() {
     e.preventDefault();
     if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
     if (!newCommentText.trim()) return;
-    const { error } = await supabase.from('comments').insert([{
-      post_id: postId,
-      user_id: user.id,
-      content: newCommentText.trim(),
-    }]);
+    const { error } = await supabase.from('comments').insert([{ post_id: postId, user_id: user.id, content: newCommentText.trim() }]);
     if (error) { alert('COMMENT ERROR: ' + error.message); return; }
     setNewCommentText('');
     await fetchComments();
@@ -367,28 +507,17 @@ export default function App() {
 
   async function handleShareExternal(post) {
     const shareUrl = `${window.location.origin}/?post=${post.id}`;
-    const shareData = {
-      title: 'NO//SOCIAL',
-      text: post.caption ? `${post.caption} — NO//SOCIAL` : 'Check this entry on NO//SOCIAL',
-      url: shareUrl,
-    };
+    const shareData = { title: 'NO//SOCIAL', text: post.caption ? `${post.caption} — NO//SOCIAL` : 'NO//SOCIAL', url: shareUrl };
     try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(shareUrl);
-        alert('LINK COPIED TO CLIPBOARD');
-      }
+      if (navigator.share) await navigator.share(shareData);
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(shareUrl); alert('LINK COPIED'); }
     } catch (_) {}
   }
 
   async function sendPostToUserDM(post, targetUserId) {
     if (!user) { setSharePostTarget(null); setSelectedPostModal(null); setActiveTab('profile'); return; }
     if (!targetUserId) return;
-    const text = `[POST:${post.id}]`;
-    const { error } = await supabase.from('messages').insert([{
-      sender_id: user.id, receiver_id: targetUserId, content: text,
-    }]);
+    const { error } = await supabase.from('messages').insert([{ sender_id: user.id, receiver_id: targetUserId, content: `[POST:${post.id}]` }]);
     if (error) { alert('DM ERROR: ' + error.message); return; }
     setSelectedDmUserId(targetUserId);
     setSharePostTarget(null);
@@ -401,6 +530,7 @@ export default function App() {
     if (!userId) return;
     setSelectedPostModal(null);
     setIsEditingProfile(false);
+    setShowSettingsPanel(false);
     setProfileSubTab('posts');
     setViewingProfileId(user && userId === user.id ? null : userId);
     setActiveTab('profile');
@@ -438,13 +568,8 @@ export default function App() {
     return followsData.filter((f) => f.follower_id === user.id).map((f) => f.following_id);
   }, [followsData, user]);
 
-  function getFollowerCount(userId) {
-    return followsData.filter((f) => f.following_id === userId).length;
-  }
-
-  function getFollowingCount(userId) {
-    return followsData.filter((f) => f.follower_id === userId).length;
-  }
+  function getFollowerCount(userId) { return followsData.filter((f) => f.following_id === userId).length; }
+  function getFollowingCount(userId) { return followsData.filter((f) => f.follower_id === userId).length; }
 
   async function toggleFollow(targetUserId) {
     if (!user) { setActiveTab('profile'); return; }
@@ -452,6 +577,7 @@ export default function App() {
     const isFollowing = myFollowingIds.includes(targetUserId);
     if (isFollowing) {
       setFollowsData((prev) => prev.filter((f) => !(f.follower_id === user.id && f.following_id === targetUserId)));
+      if (selectedFollowingUserId === targetUserId) setSelectedFollowingUserId('');
       await supabase.from('follows').delete().match({ follower_id: user.id, following_id: targetUserId });
     } else {
       setFollowsData((prev) => [...prev, { follower_id: user.id, following_id: targetUserId }]);
@@ -463,9 +589,7 @@ export default function App() {
     try {
       const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
       if (!error && data) {
-        setProfile(data);
-        setEditBio(data.bio || '');
-        setEditSong(data.now_playing || '');
+        setProfile(data); setEditBio(data.bio || ''); setEditSong(data.now_playing || '');
         const b = Array.isArray(data.favorite_brands) ? data.favorite_brands : [];
         setEditBrands([b[0] || '', b[1] || '', b[2] || '']);
       }
@@ -496,9 +620,7 @@ export default function App() {
     setSavingProfile(true);
     try {
       const cleanBrands = editBrands.map((b) => b.trim()).filter(Boolean).slice(0, 3);
-      const { error } = await supabase.from('profiles').update({
-        bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands,
-      }).eq('id', user.id);
+      const { error } = await supabase.from('profiles').update({ bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }).eq('id', user.id);
       if (error) throw error;
       setProfile((prev) => ({ ...prev, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }));
       setIsEditingProfile(false);
@@ -519,11 +641,7 @@ export default function App() {
       const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false });
       if (error) { alert('FETCH ERROR: ' + error.message); return; }
       if (data) setPosts(data);
-    } catch (err) {
-      alert('FETCH CATCH: ' + err.message);
-    } finally {
-      setLoading(false);
-    }
+    } catch (err) { alert('FETCH CATCH: ' + err.message); } finally { setLoading(false); }
   }
 
   async function fetchMessages() {
@@ -540,6 +658,11 @@ export default function App() {
     } catch (err) { console.error(err); }
   }
     const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
+
+  const postLocations = useMemo(
+    () => Array.from(new Set(posts.map((p) => p.location?.trim()).filter(Boolean))),
+    [posts]
+  );
 
   const filteredEvents = useMemo(() => {
     const q = eventSearch.trim().toLowerCase();
@@ -634,14 +757,14 @@ export default function App() {
     return allProfiles.filter((p) => p.id !== user.id);
   }, [allProfiles, user]);
 
+  const followingProfiles = useMemo(
+    () => myFollowingIds.map((id) => profilesById[id]).filter(Boolean),
+    [myFollowingIds, profilesById]
+  );
+
   useEffect(() => {
-    if (!user) {
-      setSelectedDmUserId('');
-      return;
-    }
-    if (!selectedDmUserId && dmRecipients.length > 0) {
-      setSelectedDmUserId(dmRecipients[0].id);
-    }
+    if (!user) { setSelectedDmUserId(''); return; }
+    if (!selectedDmUserId && dmRecipients.length > 0) setSelectedDmUserId(dmRecipients[0].id);
   }, [user, dmRecipients, selectedDmUserId]);
 
   const activeDmThread = useMemo(() => {
@@ -666,28 +789,58 @@ export default function App() {
   }, [searchQueryClean, allAvailableTags, selectedTag, selectedUsername]);
 
   const filteredPosts = useMemo(() => {
-    const basePosts = feedMode === 'following' && user
-      ? posts.filter((p) => myFollowingIds.includes(p.user_id) || p.user_id === user.id)
+    let basePosts = feedMode === 'following' && user
+      ? posts.filter((p) => myFollowingIds.includes(p.user_id) && p.user_id !== user.id)
       : posts;
 
+    if (feedMode === 'following' && selectedFollowingUserId) {
+      basePosts = basePosts.filter((p) => p.user_id === selectedFollowingUserId);
+    }
+
+    if (mediaFilter !== 'all') {
+      basePosts = basePosts.filter((p) => (p.media_type || 'image') === mediaFilter);
+    }
+
+    if (locationFilter) {
+      basePosts = basePosts.filter((p) => p.location?.toLowerCase() === locationFilter.toLowerCase());
+    }
+
     if (selectedUsername) {
-      return basePosts.filter((p) => {
+      basePosts = basePosts.filter((p) => {
         const uname = p.profiles?.username || profilesById[p.user_id]?.username;
         return uname?.toLowerCase() === selectedUsername.toLowerCase();
       });
+    } else {
+      const filter = (selectedTag || tagSearch).trim().toLowerCase();
+      if (filter) {
+        basePosts = basePosts.filter((p) => {
+          const uname = p.profiles?.username || profilesById[p.user_id]?.username || '';
+          return (
+            p.archive_tag?.toLowerCase().includes(filter) ||
+            uname.toLowerCase().includes(filter.replace(/^@/, '')) ||
+            p.location?.toLowerCase().includes(filter) ||
+            p.event_tag?.toLowerCase().includes(filter)
+          );
+        });
+      }
     }
-    const filter = (selectedTag || tagSearch).trim().toLowerCase();
-    if (!filter) return basePosts;
-    return basePosts.filter((p) => {
-      const uname = p.profiles?.username || profilesById[p.user_id]?.username || '';
-      return (
-        p.archive_tag?.toLowerCase().includes(filter) ||
-        uname.toLowerCase().includes(filter.replace(/^@/, '')) ||
-        p.location?.toLowerCase().includes(filter) ||
-        p.event_tag?.toLowerCase().includes(filter)
-      );
-    });
-  }, [posts, selectedTag, selectedUsername, tagSearch, feedMode, myFollowingIds, user, profilesById]);
+
+    const sorted = [...basePosts];
+    if (sortMode === 'popular') {
+      sorted.sort((a, b) => {
+        const diff = (respectCountByPost[b.id] || 0) - (respectCountByPost[a.id] || 0);
+        if (diff !== 0) return diff;
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      });
+    } else {
+      sorted.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+    }
+    return sorted;
+  }, [
+    posts, feedMode, selectedFollowingUserId, mediaFilter, locationFilter,
+    selectedTag, selectedUsername, tagSearch, myFollowingIds, user, profilesById,
+    sortMode, respectCountByPost,
+  ]);
 
   const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
 
@@ -707,10 +860,7 @@ export default function App() {
       if (error) { setAuthError(error.message); return; }
       if (data?.user) {
         const chosenUsername = username.trim() || email.split('@')[0];
-        await supabase.from('profiles').insert([{
-          id: data.user.id, username: chosenUsername, bio: 'ARCHIVE // SOUND',
-          now_playing: '', favorite_brands: [], attended_events: [],
-        }]);
+        await supabase.from('profiles').insert([{ id: data.user.id, username: chosenUsername, bio: 'ARCHIVE // SOUND', now_playing: '', favorite_brands: [], attended_events: [] }]);
         await fetchProfile(data.user.id);
         await fetchAllProfiles();
       }
@@ -722,9 +872,7 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
-    setProfile(null);
-    setViewingProfileId(null);
-    setIsEditingProfile(false);
+    setProfile(null); setViewingProfileId(null); setIsEditingProfile(false); setShowSettingsPanel(false);
   }
 
   async function handleCreatePost(e) {
@@ -732,10 +880,7 @@ export default function App() {
     if (!user) { setActiveTab('profile'); return; }
     if (!file) return;
     const isVideo = file.type.startsWith('video');
-    if (isVideo && file.size > MAX_VIDEO_BYTES) {
-      alert('VIDEO TOO LARGE (MAX 50MB)');
-      return;
-    }
+    if (isVideo && file.size > MAX_VIDEO_BYTES) { alert('VIDEO TOO LARGE (MAX 50MB)'); return; }
     setUploading(true);
     try {
       const fileExt = file.name.split('.').pop();
@@ -743,25 +888,15 @@ export default function App() {
       const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
       if (uploadError) throw uploadError;
       const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(fileName);
-      const mediaType = isVideo ? 'video' : 'image';
       const { error: insertError } = await supabase.from('posts').insert([{
-        user_id: user.id,
-        media_url: publicUrlData.publicUrl,
-        media_type: mediaType,
-        caption,
-        archive_tag: archiveTag.trim() || null,
-        location: postLocation.trim() || null,
-        event_tag: eventTag.trim() || null,
+        user_id: user.id, media_url: publicUrlData.publicUrl, media_type: isVideo ? 'video' : 'image',
+        caption, archive_tag: archiveTag.trim() || null, location: postLocation.trim() || null, event_tag: eventTag.trim() || null,
       }]);
       if (insertError) throw insertError;
       setFile(null); setPreviewUrl(''); setCaption(''); setArchiveTag(''); setPostLocation(''); setEventTag('');
       await fetchPosts();
       setActiveTab('feed');
-    } catch (err) {
-      alert('ERROR: ' + err.message);
-    } finally {
-      setUploading(false);
-    }
+    } catch (err) { alert('ERROR: ' + err.message); } finally { setUploading(false); }
   }
 
   async function toggleRespect(postId) {
@@ -769,9 +904,11 @@ export default function App() {
     const already = respectedIds.includes(postId);
     if (already) {
       setRespectedIds(respectedIds.filter((id) => id !== postId));
+      setAllRespects((prev) => prev.filter((r) => !(r.user_id === user.id && r.post_id === postId)));
       await supabase.from('respects').delete().match({ user_id: user.id, post_id: postId });
     } else {
       setRespectedIds([...respectedIds, postId]);
+      setAllRespects((prev) => [...prev, { user_id: user.id, post_id: postId }]);
       await supabase.from('respects').insert([{ user_id: user.id, post_id: postId }]);
     }
   }
@@ -779,18 +916,14 @@ export default function App() {
   async function handleSendMessage(e) {
     e.preventDefault();
     if (!user || !newMessage.trim() || !selectedDmUserId) return;
-    const { error } = await supabase.from('messages').insert([{
-      sender_id: user.id,
-      receiver_id: selectedDmUserId,
-      content: newMessage.trim(),
-    }]);
+    const { error } = await supabase.from('messages').insert([{ sender_id: user.id, receiver_id: selectedDmUserId, content: newMessage.trim() }]);
     if (error) { alert('DM ERROR: ' + error.message); return; }
     setNewMessage('');
     await fetchMessages();
   }
 
   function openTagFeed(tag) {
-    setSelectedUsername(''); setSelectedTag(tag); setTagSearch(''); setActiveTab('feed');
+    setSelectedUsername(''); setSelectedFollowingUserId(''); setSelectedTag(tag); setTagSearch(''); setActiveTab('feed');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -802,6 +935,7 @@ export default function App() {
 
   function renderPostCard(post, { compact = false } = {}) {
     const isRespected = respectedIds.includes(post.id);
+    const respectTotal = respectCountByPost[post.id] || 0;
     const isSaved = savedPostIds.includes(post.id);
     const authorProfile = profilesById[post.user_id];
     const authorName = authorProfile?.username || 'anon';
@@ -811,17 +945,11 @@ export default function App() {
     return (
       <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
         <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
-          <button
-            type="button"
-            onClick={() => openUserProfile(post.user_id)}
-            className="flex items-center gap-2 hover:underline"
-          >
+          <button type="button" onClick={() => openUserProfile(post.user_id)} className="flex items-center gap-2 hover:underline">
             {authorProfile?.avatar_url ? (
               <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
             ) : (
-              <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">
-                {authorName[0].toUpperCase()}
-              </div>
+              <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">{authorName[0].toUpperCase()}</div>
             )}
             <span className="text-[11px] font-bold tracking-widest uppercase">@{authorName}</span>
           </button>
@@ -831,20 +959,14 @@ export default function App() {
               type="button"
               onClick={() => toggleFollow(post.user_id)}
               className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition ${
-                myFollowingIds.includes(post.user_id)
-                  ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
-                  : 'border-white/30 text-white/70 hover:border-white hover:text-white'
+                myFollowingIds.includes(post.user_id) ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/30 text-white/70 hover:border-white hover:text-white'
               }`}
             >
               {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
             </button>
           )}
           {isOwner && (
-            <button
-              type="button"
-              onClick={() => handleDeletePost(post.id)}
-              className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20"
-            >
+            <button type="button" onClick={() => handleDeletePost(post.id)} className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20">
               <Trash2 className="w-2.5 h-2.5" />DELETE
             </button>
           )}
@@ -870,16 +992,12 @@ export default function App() {
               </>
             )}
             {post.location && (
-              <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/20 text-white/70">
+              <button type="button" onClick={() => { setLocationFilter(post.location); setActiveTab('feed'); }} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/20 text-white/70 hover:border-white">
                 <MapPin className="w-2.5 h-2.5" />{post.location}
-              </span>
+              </button>
             )}
             {post.event_tag && (
-              <button
-                type="button"
-                onClick={() => { setSelectedPostModal(null); setSelectedCity('Todas'); setEventSearch(post.event_tag); setActiveTab('map'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/35 bg-white/5 text-white hover:bg-[#f4f4f4] hover:text-[#050505] transition"
-              >
+              <button type="button" onClick={() => { setSelectedPostModal(null); setSelectedCity('Todas'); setEventSearch(post.event_tag); setActiveTab('map'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/35 bg-white/5 text-white hover:bg-[#f4f4f4] hover:text-[#050505] transition">
                 <Calendar className="w-2.5 h-2.5" />{post.event_tag}
               </button>
             )}
@@ -890,21 +1008,14 @@ export default function App() {
           <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
-                <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />{isRespected ? 'RESPECTED' : 'RESPECT'}
+                <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />RESPECT [{respectTotal}]
               </button>
               <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
                 <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
               </button>
             </div>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
-                  setSharePostTarget(post);
-                }}
-                className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white"
-              >
+              <button type="button" onClick={() => { if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; } setSharePostTarget(post); }} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
                 <Send className="w-2.5 h-2.5" />DM
               </button>
               <button type="button" onClick={() => handleShareExternal(post)} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
@@ -913,12 +1024,8 @@ export default function App() {
             </div>
           </div>
 
-          {/* SECCIÓN DE COMENTARIOS */}
           <div className="pt-2.5 mt-1 border-t border-white/15 space-y-2">
-            <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">
-              COMMENTS [{postComments.length}]
-            </div>
-
+            <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">{t.comments} [{postComments.length}]</div>
             {postComments.length > 0 && (
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {postComments.map((c) => {
@@ -928,18 +1035,10 @@ export default function App() {
                   return (
                     <div key={c.id} className="bg-[#050505] border border-white/10 px-2.5 py-1.5 flex items-start justify-between gap-2">
                       <div className="text-[11px] leading-snug min-w-0">
-                        <button type="button" onClick={() => openUserProfile(c.user_id)} className="font-bold uppercase tracking-wider hover:underline mr-1.5">
-                          @{cAuthor}
-                        </button>
+                        <button type="button" onClick={() => openUserProfile(c.user_id)} className="font-bold uppercase tracking-wider hover:underline mr-1.5">@{cAuthor}</button>
                         <span className="text-white/85 break-words">{c.content}</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleCommentRespect(c.id)}
-                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] border transition ${
-                          cRespectedByMe ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/20 text-white/60 hover:text-white'
-                        }`}
-                      >
+                      <button type="button" onClick={() => toggleCommentRespect(c.id)} className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] border transition ${cRespectedByMe ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/20 text-white/60 hover:text-white'}`}>
                         <Heart className={`w-2.5 h-2.5 ${cRespectedByMe ? 'fill-current' : ''}`} />
                         <span>{cRespectCount}</span>
                       </button>
@@ -948,20 +1047,10 @@ export default function App() {
                 })}
               </div>
             )}
-
             {!compact && (
               <form onSubmit={(e) => handleAddComment(e, post.id)} className="flex gap-1.5">
-                <input
-                  type="text"
-                  placeholder={user ? 'WRITE COMMENT...' : 'LOGIN TO COMMENT'}
-                  disabled={!user}
-                  value={newCommentText}
-                  onChange={(e) => setNewCommentText(e.target.value)}
-                  className="flex-1 bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-white"
-                />
-                <button type="submit" disabled={!user} className="px-3 py-1.5 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-widest disabled:opacity-30">
-                  POST
-                </button>
+                <input type="text" placeholder={user ? t.writeComment : t.loginComment} disabled={!user} value={newCommentText} onChange={(e) => setNewCommentText(e.target.value)} className="flex-1 bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-white" />
+                <button type="submit" disabled={!user} className="px-3 py-1.5 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-widest disabled:opacity-30">POST</button>
               </form>
             )}
           </div>
@@ -974,33 +1063,22 @@ export default function App() {
     <div className="min-h-screen bg-[#050505] text-[#f4f4f4] flex flex-col font-mono selection:bg-[#f4f4f4] selection:text-[#050505]">
       <audio ref={audioRef} preload="none" />
 
-      {/* HEADER + RADIO BAR PERSISTENTE */}
       <header className="sticky top-0 z-30 bg-[#050505] border-b border-white/25">
         <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
           <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); setViewingProfileId(null); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
+            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setSelectedFollowingUserId(''); setTagSearch(''); setLocationFilter(''); setViewingProfileId(null); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
               NO//SOCIAL
             </button>
-            <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">
-              INDEX.01
-            </span>
+            <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">INDEX.01</span>
           </div>
           <div className="flex items-center gap-2 text-[10px] tracking-widest text-white/60 uppercase">
             <span>@{displayName}</span>
           </div>
         </div>
 
-        {/* BARRA DE RADIO UNDERGROUND */}
         <div className="px-4 py-1.5 bg-[#0a0a0a] flex items-center justify-between gap-2 text-[10px] tracking-widest uppercase">
           <div className="flex items-center gap-2 min-w-0">
-            <button
-              onClick={toggleRadio}
-              className={`shrink-0 px-2 py-0.5 border transition flex items-center gap-1 ${
-                isRadioPlaying
-                  ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold'
-                  : 'border-white/30 text-[#f4f4f4] hover:border-white'
-              }`}
-            >
+            <button onClick={toggleRadio} className={`shrink-0 px-2 py-0.5 border transition flex items-center gap-1 ${isRadioPlaying ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/30 text-[#f4f4f4] hover:border-white'}`}>
               {isRadioPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
               <span>{currentStation.externalUrl ? 'OPEN' : isRadioPlaying ? 'ON AIR' : 'PLAY'}</span>
             </button>
@@ -1019,12 +1097,11 @@ export default function App() {
       </header>
 
       <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24">
-        {/* FEED + BUSCADOR UNIFICADO */}
         {activeTab === 'feed' && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div className="space-y-2">
               <div className="grid grid-cols-2 border border-white/20">
-                <button onClick={() => setFeedMode('all')} className={`py-1.5 text-[10px] uppercase tracking-[0.2em] font-bold transition ${feedMode === 'all' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
+                <button onClick={() => { setFeedMode('all'); setSelectedFollowingUserId(''); }} className={`py-1.5 text-[10px] uppercase tracking-[0.2em] font-bold transition ${feedMode === 'all' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
                   ALL
                 </button>
                 <button onClick={() => setFeedMode('following')} className={`py-1.5 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${feedMode === 'following' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
@@ -1032,11 +1109,40 @@ export default function App() {
                 </button>
               </div>
 
+              {feedMode === 'following' && user && (
+                <div className="border border-white/20 bg-[#0a0a0a] p-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.2em] text-white/50">
+                    <span>{t.followingList}</span>
+                    {selectedFollowingUserId && (
+                      <button type="button" onClick={() => setSelectedFollowingUserId('')} className="underline text-white">ALL</button>
+                    )}
+                  </div>
+                  {followingProfiles.length === 0 ? (
+                    <div className="text-[10px] text-white/40 uppercase py-1">{t.noFollowing}</div>
+                  ) : (
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {followingProfiles.map((fp) => (
+                        <button
+                          key={fp.id}
+                          type="button"
+                          onClick={() => setSelectedFollowingUserId(selectedFollowingUserId === fp.id ? '' : fp.id)}
+                          className={`shrink-0 inline-flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider border transition ${
+                            selectedFollowingUserId === fp.id ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/25 text-white/80 hover:border-white'
+                          }`}
+                        >
+                          <span>@{fp.username}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="SEARCH @USER, BRAND OR TAG..."
+                  placeholder="SEARCH @USER, ARCHIVE TAG..."
                   value={selectedTag || selectedUsername ? (selectedTag || `@${selectedUsername}`) : tagSearch}
                   onChange={(e) => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(e.target.value); }}
                   className="w-full bg-[#0a0a0a] border border-white/25 rounded-none pl-9 pr-8 py-2 text-[11px] tracking-wider uppercase focus:outline-none focus:border-white"
@@ -1055,11 +1161,6 @@ export default function App() {
                       <div className="text-[9px] uppercase tracking-[0.2em] text-white/40 px-1">USERS</div>
                       {matchedUsers.map((u) => (
                         <button key={u.id} type="button" onClick={() => openUserProfile(u.id)} className="w-full flex items-center gap-2 px-1.5 py-1.5 text-left text-[11px] uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition">
-                          {u.avatar_url ? (
-                            <img src={u.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/20 grayscale" />
-                          ) : (
-                            <div className="w-5 h-5 bg-white/10 flex items-center justify-center text-[9px] font-bold">{(u.username || 'U')[0].toUpperCase()}</div>
-                          )}
                           <span className="font-bold">@{u.username}</span>
                           <span className="ml-auto text-[9px] opacity-60">{getFollowerCount(u.id)} FOLLOWERS</span>
                         </button>
@@ -1068,7 +1169,7 @@ export default function App() {
                   )}
                   {matchedBrands.length > 0 && (
                     <div className="p-2 space-y-1">
-                      <div className="text-[9px] uppercase tracking-[0.2em] text-white/40 px-1">BRANDS // SHOP</div>
+                      <div className="text-[9px] uppercase tracking-[0.2em] text-white/40 px-1">ARCHIVE // SHOP</div>
                       {matchedBrands.map((b) => (
                         <div key={b} className="flex items-center justify-between gap-2 px-1.5 py-1 hover:bg-white/5">
                           <button type="button" onClick={() => openTagFeed(b)} className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-left truncate hover:underline">
@@ -1084,46 +1185,34 @@ export default function App() {
                 </div>
               )}
 
-              {selectedTag && (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
-                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest min-w-0">
-                    <Tag className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{selectedTag}</span>
-                    <span className="opacity-60">[{filteredPosts.length}]</span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <a href={getBrandShopUrl(selectedTag)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#050505] text-[#f4f4f4] text-[9px] uppercase tracking-widest font-bold">
-                      SHOP ↗
-                    </a>
-                    <button onClick={() => setSelectedTag('')} className="text-[10px] uppercase tracking-widest underline font-bold">CLEAR</button>
-                  </div>
+              {/* FILTROS RÁPIDOS: ORDEN + MEDIA + UBICACIÓN */}
+              <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 border border-white/20">
+                  <button type="button" onClick={() => setSortMode('popular')} className={`py-1 text-[9px] uppercase tracking-wider font-bold ${sortMode === 'popular' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/60'}`}>{t.sortTop}</button>
+                  <button type="button" onClick={() => setSortMode('new')} className={`py-1 text-[9px] uppercase tracking-wider font-bold border-l border-white/20 ${sortMode === 'new' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/60'}`}>{t.sortNew}</button>
                 </div>
-              )}
-
-              {selectedUsername && (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
-                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest">
-                    <User className="w-3 h-3" />
-                    <span>@{selectedUsername}</span>
-                    <span className="opacity-60">[{filteredPosts.length}]</span>
-                  </div>
-                  <button onClick={() => setSelectedUsername('')} className="text-[10px] uppercase tracking-widest underline font-bold">CLEAR</button>
-                </div>
-              )}
+                <select value={mediaFilter} onChange={(e) => setMediaFilter(e.target.value)} className="bg-[#0a0a0a] border border-white/20 px-2 py-1 text-[9px] uppercase tracking-wider focus:outline-none">
+                  <option value="all">{t.mediaAll}</option>
+                  <option value="image">{t.mediaImage}</option>
+                  <option value="video">{t.mediaVideo}</option>
+                </select>
+                <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="bg-[#0a0a0a] border border-white/20 px-2 py-1 text-[9px] uppercase tracking-wider focus:outline-none">
+                  <option value="">{t.allCities}</option>
+                  {postLocations.map((loc) => <option key={loc} value={loc}>{loc}</option>)}
+                </select>
+              </div>
             </div>
 
             {loading ? (
-              <p className="text-center text-white/40 text-[11px] tracking-widest uppercase py-16">LOADING ARCHIVE...</p>
+              <p className="text-center text-white/40 text-[11px] tracking-widest uppercase py-16">{t.loading}</p>
             ) : filteredPosts.length === 0 ? (
               <div className="border border-white/20 p-8 text-center space-y-3 bg-[#0a0a0a]">
                 <Sparkles className="w-5 h-5 mx-auto text-white/40" />
                 <p className="text-xs tracking-widest uppercase text-white/70">
-                  {selectedTag || selectedUsername || tagSearch || feedMode === 'following' ? 'NO MATCHING ENTRIES' : 'ARCHIVE EMPTY'}
+                  {selectedTag || selectedUsername || tagSearch || locationFilter || mediaFilter !== 'all' || feedMode === 'following' ? t.noMatches : t.emptyArchive}
                 </p>
-                {!(selectedTag || selectedUsername || tagSearch || feedMode === 'following') && (
-                  <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em]">
-                    UPLOAD FIRST ENTRY
-                  </button>
+                {!(selectedTag || selectedUsername || tagSearch || locationFilter || mediaFilter !== 'all' || feedMode === 'following') && (
+                  <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em]">{t.uploadFirst}</button>
                 )}
               </div>
             ) : (
@@ -1132,16 +1221,14 @@ export default function App() {
           </div>
         )}
 
-        {/* MAPA */}
         {activeTab === 'map' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
               <h2 className="text-xs uppercase tracking-[0.2em] font-bold">EVENTS // SPAIN</h2>
               <button onClick={() => setShowAddEvent(!showAddEvent)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
-                <Plus className="w-3 h-3" />{showAddEvent ? 'CLOSE' : 'ADD'}
+                <Plus className="w-3 h-3" />{showAddEvent ? t.close : 'ADD'}
               </button>
             </div>
-
             {showAddEvent && (
               <form onSubmit={handleAddEvent} className="border border-white/25 bg-[#0a0a0a] p-3 space-y-2">
                 <input type="text" required placeholder="EVENT / CLUB NAME" value={newEvent.title} onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
@@ -1157,84 +1244,63 @@ export default function App() {
                   <input type="text" required placeholder="LAT" value={newEvent.lat} onChange={(e) => setNewEvent({ ...newEvent, lat: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
                   <input type="text" required placeholder="LNG" value={newEvent.lng} onChange={(e) => setNewEvent({ ...newEvent, lng: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
                 </div>
-                <input type="url" placeholder="TICKET URL (HTTPS://...)" value={newEvent.ticket_url} onChange={(e) => setNewEvent({ ...newEvent, ticket_url: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
+                <input type="url" placeholder="TICKET URL" value={newEvent.ticket_url} onChange={(e) => setNewEvent({ ...newEvent, ticket_url: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
                 <button type="submit" className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em]">SAVE EVENT</button>
               </form>
             )}
-
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
               <input type="text" placeholder="FILTER EVENT, VENUE, CITY..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 pl-9 pr-8 py-2 text-[11px] uppercase tracking-wider focus:outline-none focus:border-white" />
               {eventSearch && <button onClick={() => setEventSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>}
             </div>
-
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {cities.map((city) => (
                 <button key={city} onClick={() => setSelectedCity(city)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedCity === city ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/20 text-white/60 hover:border-white hover:text-white'}`}>{city}</button>
               ))}
             </div>
-
             <div ref={mapContainerRef} style={{ filter: 'grayscale(100%) invert(100%) contrast(120%)' }} className="w-full h-72 border border-white/25 bg-[#0a0a0a] z-0" />
-
             <div className="space-y-2">
-              {filteredEvents.length === 0 ? (
-                <p className="text-center text-[11px] tracking-widest uppercase text-white/40 py-8">NO EVENTS FOUND</p>
-              ) : (
-                filteredEvents.map((ev) => {
-                  const hasAttended = activeAttendedList.includes(ev.title);
-                  return (
-                    <div key={ev.id} className="border border-white/20 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="text-xs font-bold uppercase tracking-wider">{ev.title}</div>
-                        <div className="text-[10px] text-white/60 uppercase">{ev.venue} // {ev.city}</div>
-                        <div className="inline-flex items-center gap-1 text-[10px] text-white/80 uppercase"><Calendar className="w-2.5 h-2.5" />{ev.schedule}</div>
-                        {ev.genre && <div className="text-[9px] text-white/40 uppercase tracking-widest">{ev.genre}</div>}
-                      </div>
-                      <div className="flex flex-col gap-1.5 items-end shrink-0">
-                        {ev.ticket_url && (
-                          <a href={ev.ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest">
-                            TIX<ExternalLink className="w-2.5 h-2.5" />
-                          </a>
-                        )}
-                        <button type="button" onClick={() => toggleAttendedEvent(ev.title)} className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border transition ${hasAttended ? 'border-[#f4f4f4] bg-white/15 text-white font-bold' : 'border-white/25 text-white/50 hover:text-white'}`}>
-                          <Check className="w-2.5 h-2.5" />{hasAttended ? 'ATTENDED' : 'MARK'}
-                        </button>
-                      </div>
+              {filteredEvents.map((ev) => {
+                const hasAttended = activeAttendedList.includes(ev.title);
+                return (
+                  <div key={ev.id} className="border border-white/20 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="text-xs font-bold uppercase tracking-wider">{ev.title}</div>
+                      <div className="text-[10px] text-white/60 uppercase">{ev.venue} // {ev.city}</div>
+                      <div className="inline-flex items-center gap-1 text-[10px] text-white/80 uppercase"><Calendar className="w-2.5 h-2.5" />{ev.schedule}</div>
                     </div>
-                  );
-                })
-              )}
+                    <div className="flex flex-col gap-1.5 items-end shrink-0">
+                      {ev.ticket_url && <a href={ev.ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest">TIX<ExternalLink className="w-2.5 h-2.5" /></a>}
+                      <button type="button" onClick={() => toggleAttendedEvent(ev.title)} className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border transition ${hasAttended ? 'border-[#f4f4f4] bg-white/15 text-white font-bold' : 'border-white/25 text-white/50 hover:text-white'}`}>
+                        <Check className="w-2.5 h-2.5" />{hasAttended ? 'ATTENDED' : 'MARK'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* UPLOAD */}
         {activeTab === 'upload' && (
           <form onSubmit={handleCreatePost} className="space-y-4">
             <h2 className="text-xs uppercase tracking-[0.2em] font-bold border-b border-white/15 pb-2">NEW ARCHIVE ENTRY</h2>
-            {!user && <div className="p-3 border border-white/30 bg-white/5 text-[11px] uppercase">LOGIN REQUIRED IN PROFILE</div>}
+            {!user && <div className="p-3 border border-white/30 bg-white/5 text-[11px] uppercase">{t.loginRequired}</div>}
             <label className="block border border-dashed border-white/30 p-6 text-center cursor-pointer hover:border-white transition bg-[#0a0a0a]">
               <Upload className="w-5 h-5 mx-auto mb-2 text-white/60" />
               <span className="text-[11px] uppercase tracking-widest text-white/70 block">
-                {file ? `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)` : 'SELECT IMAGE / VIDEO (MAX 50MB)'}
+                {file ? `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)` : t.selectMedia}
               </span>
               <input type="file" accept="image/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </label>
             {file && previewUrl && (
               <div className="border border-white/20 bg-black overflow-hidden">
-                {file.type.startsWith('video') ? (
-                  <video src={previewUrl} controls playsInline preload="metadata" className="w-full max-h-64 object-cover" />
-                ) : (
-                  <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />
-                )}
+                {file.type.startsWith('video') ? <video src={previewUrl} controls playsInline preload="metadata" className="w-full max-h-64 object-cover" /> : <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />}
               </div>
             )}
             <input type="text" placeholder="CAPTION..." value={caption} onChange={(e) => setCaption(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
             <div className="relative">
-              <input type="text" placeholder="ARCHIVE TAG // BRAND" value={archiveTag}
-                onFocus={() => setShowTagSuggestions(true)} onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)}
-                onChange={(e) => { setArchiveTag(e.target.value); setShowTagSuggestions(true); }}
-                className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
+              <input type="text" placeholder="ARCHIVE TAG // BRAND" value={archiveTag} onFocus={() => setShowTagSuggestions(true)} onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)} onChange={(e) => { setArchiveTag(e.target.value); setShowTagSuggestions(true); }} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
               {showTagSuggestions && uploadTagSuggestions.length > 0 && (
                 <div className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-[#0a0a0a] border border-white/30">
                   {uploadTagSuggestions.map((tag) => (
@@ -1245,156 +1311,94 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            <input type="text" placeholder="LOCATION // CITY (EJ: MADRID)" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
-
+            <input type="text" placeholder="LOCATION // CITY" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
             <div className="relative">
-              <input type="text" placeholder="TAG EVENT // PARTY (OPTIONAL)" value={eventTag}
-                onFocus={() => setShowEventSuggestions(true)} onBlur={() => setTimeout(() => setShowEventSuggestions(false), 150)}
-                onChange={(e) => { setEventTag(e.target.value); setShowEventSuggestions(true); }}
-                className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
+              <input type="text" placeholder="TAG EVENT (OPTIONAL)" value={eventTag} onFocus={() => setShowEventSuggestions(true)} onBlur={() => setTimeout(() => setShowEventSuggestions(false), 150)} onChange={(e) => { setEventTag(e.target.value); setShowEventSuggestions(true); }} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
               {showEventSuggestions && (
                 <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-[#0a0a0a] border border-white/30">
-                  {events
-                    .filter((ev) => !eventTag.trim() || ev.title.toLowerCase().includes(eventTag.trim().toLowerCase()))
-                    .map((ev) => (
-                      <button key={ev.id} type="button" onMouseDown={() => { setEventTag(ev.title); if (!postLocation.trim()) setPostLocation(ev.city); setShowEventSuggestions(false); }} className="w-full text-left px-3 py-2 text-[11px] uppercase tracking-wider text-white/80 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center justify-between border-b border-white/10 last:border-0">
-                        <span className="truncate">{ev.title}</span>
-                        <span className="text-[9px] opacity-60 shrink-0 ml-2">{ev.city}</span>
-                      </button>
-                    ))}
+                  {events.filter((ev) => !eventTag.trim() || ev.title.toLowerCase().includes(eventTag.trim().toLowerCase())).map((ev) => (
+                    <button key={ev.id} type="button" onMouseDown={() => { setEventTag(ev.title); if (!postLocation.trim()) setPostLocation(ev.city); setShowEventSuggestions(false); }} className="w-full text-left px-3 py-2 text-[11px] uppercase tracking-wider text-white/80 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center justify-between border-b border-white/10 last:border-0">
+                      <span className="truncate">{ev.title}</span><span className="text-[9px] opacity-60 shrink-0 ml-2">{ev.city}</span>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
-
             <button type="submit" disabled={uploading || !file || !user} className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em] disabled:opacity-30">
-              {uploading ? 'UPLOADING...' : 'PUBLISH'}
+              {uploading ? t.uploading : t.publish}
             </button>
           </form>
         )}
 
-        {/* DMS (CONVERSACIÓN 1-A-1 CON DESTINATARIO Y TARJETAS DE POST) */}
         {activeTab === 'dms' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
               <h2 className="text-xs uppercase tracking-[0.2em] font-bold">DIRECT MESSAGES</h2>
-              {selectedDmRecipient && (
-                <button type="button" onClick={() => openUserProfile(selectedDmRecipient.id)} className="text-[10px] uppercase tracking-widest text-white/70 hover:underline">
-                  TO @{selectedDmRecipient.username}
-                </button>
-              )}
+              {selectedDmRecipient && <button type="button" onClick={() => openUserProfile(selectedDmRecipient.id)} className="text-[10px] uppercase tracking-widest text-white/70 hover:underline">TO @{selectedDmRecipient.username}</button>}
             </div>
-
             {user && dmRecipients.length > 0 && (
               <div className="flex gap-1.5 overflow-x-auto pb-1">
                 {dmRecipients.map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => setSelectedDmUserId(u.id)}
-                    className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${
-                      selectedDmUserId === u.id
-                        ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold'
-                        : 'border-white/25 text-white/70 hover:border-white hover:text-white'
-                    }`}
-                  >
+                  <button key={u.id} type="button" onClick={() => setSelectedDmUserId(u.id)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedDmUserId === u.id ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
                     @{u.username}
                   </button>
                 ))}
               </div>
             )}
-
             <div className="border border-white/20 p-3 h-80 overflow-y-auto space-y-2.5 bg-[#0a0a0a]">
               {!user ? (
-                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">LOGIN FIRST</p>
+                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">{t.loginRequired}</p>
               ) : dmRecipients.length === 0 ? (
-                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">NO OTHER USERS YET</p>
+                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">{t.noOtherUsers}</p>
               ) : activeDmThread.length === 0 ? (
-                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">
-                  NO MESSAGES WITH @{selectedDmRecipient?.username || 'USER'}
-                </p>
+                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">NO MESSAGES WITH @{selectedDmRecipient?.username || 'USER'}</p>
               ) : (
                 activeDmThread.map((msg) => {
                   const isMine = msg.sender_id === user.id;
                   const postMatch = typeof msg.content === 'string' ? msg.content.match(/^\[POST:([^\]]+)\]$/) : null;
                   const sharedPost = postMatch ? postsById[postMatch[1]] : null;
-
                   if (postMatch) {
                     if (!sharedPost) {
-                      return (
-                        <div key={msg.id} className={`text-[10px] uppercase tracking-widest p-2 max-w-[85%] border ${isMine ? 'ml-auto bg-[#f4f4f4]/15 border-white/30 text-white/70' : 'bg-[#050505] border-white/20 text-white/50'}`}>
-                          [DELETED OR UNAVAILABLE ENTRY]
-                        </div>
-                      );
+                      return <div key={msg.id} className={`text-[10px] uppercase tracking-widest p-2 max-w-[85%] border ${isMine ? 'ml-auto bg-[#f4f4f4]/15 border-white/30 text-white/70' : 'bg-[#050505] border-white/20 text-white/50'}`}>[DELETED ARCHIVE ENTRY]</div>;
                     }
                     const spAuthor = profilesById[sharedPost.user_id]?.username || 'anon';
                     return (
-                      <button
-                        key={msg.id}
-                        type="button"
-                        onClick={() => setSelectedPostModal(sharedPost)}
-                        className={`block w-[78%] text-left border overflow-hidden transition hover:border-white ${isMine ? 'ml-auto border-[#f4f4f4]/70 bg-[#111]' : 'border-white/25 bg-[#050505]'}`}
-                      >
+                      <button key={msg.id} type="button" onClick={() => setSelectedPostModal(sharedPost)} className={`block w-[78%] text-left border overflow-hidden transition hover:border-white ${isMine ? 'ml-auto border-[#f4f4f4]/70 bg-[#111]' : 'border-white/25 bg-[#050505]'}`}>
                         <div className="px-2 py-1 border-b border-white/15 flex items-center justify-between text-[9px] uppercase tracking-widest text-white/75">
-                          <span className="font-bold">@{spAuthor}</span>
-                          <span className="opacity-60">OPEN ↗</span>
+                          <span className="font-bold">@{spAuthor}</span><span className="opacity-60">OPEN ↗</span>
                         </div>
-                        <div className="relative bg-black">
-                          {sharedPost.media_type === 'video' ? (
-                            <>
-                              <video src={sharedPost.media_url} preload="metadata" playsInline className="w-full h-36 object-cover" />
-                              <span className="absolute top-1.5 right-1.5 bg-black/75 p-0.5 border border-white/30">
-                                <Film className="w-3 h-3 text-white" />
-                              </span>
-                            </>
-                          ) : (
-                            <img src={sharedPost.media_url} alt={sharedPost.caption || ''} className="w-full h-36 object-cover" />
-                          )}
-                        </div>
-                        {sharedPost.caption && (
-                          <div className="px-2 py-1.5 text-[10px] text-white/85 truncate">
-                            {sharedPost.caption}
+                        {!compactDmCards && (
+                          <div className="relative bg-black">
+                            {sharedPost.media_type === 'video' ? (
+                              <>
+                                <video src={sharedPost.media_url} preload="metadata" playsInline className="w-full h-36 object-cover" />
+                                <span className="absolute top-1.5 right-1.5 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
+                              </>
+                            ) : (
+                              <img src={sharedPost.media_url} alt={sharedPost.caption || ''} className="w-full h-36 object-cover" />
+                            )}
                           </div>
                         )}
+                        {sharedPost.caption && <div className="px-2 py-1.5 text-[10px] text-white/85 truncate">{sharedPost.caption}</div>}
                       </button>
                     );
                   }
-
-                  return (
-                    <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${isMine ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>
-                      {msg.content}
-                    </div>
-                  );
+                  return <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${isMine ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>{msg.content}</div>;
                 })
               )}
             </div>
-
             <form onSubmit={handleSendMessage} className="flex gap-2">
-              <input
-                type="text"
-                placeholder={user && selectedDmRecipient ? `MESSAGE @${selectedDmRecipient.username}...` : 'LOGIN FIRST'}
-                disabled={!user || !selectedDmUserId}
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                className="flex-1 bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white"
-              />
-              <button type="submit" disabled={!user || !selectedDmUserId} className="px-3 py-2 bg-[#f4f4f4] text-[#050505] disabled:opacity-30">
-                <Send className="w-4 h-4" />
-              </button>
+              <input type="text" placeholder={user && selectedDmRecipient ? `MESSAGE @${selectedDmRecipient.username}...` : t.loginRequired} disabled={!user || !selectedDmUserId} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} className="flex-1 bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
+              <button type="submit" disabled={!user || !selectedDmUserId} className="px-3 py-2 bg-[#f4f4f4] text-[#050505] disabled:opacity-30"><Send className="w-4 h-4" /></button>
             </form>
           </div>
         )}
 
-        {/* PROFILE (PROPIO O DE OTRO USUARIO) */}
         {activeTab === 'profile' && (
           <div className="space-y-5">
             {viewingProfileId && (
-              <button
-                type="button"
-                onClick={() => setViewingProfileId(null)}
-                className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]"
-              >
-                <ArrowLeft className="w-3 h-3" />BACK TO MY PROFILE
+              <button type="button" onClick={() => setViewingProfileId(null)} className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
+                <ArrowLeft className="w-3 h-3" />{t.backProfile}
               </button>
             )}
 
@@ -1410,9 +1414,7 @@ export default function App() {
                       )}
                       {isOwnProfile && (
                         <>
-                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
-                            <Camera className="w-4 h-4 text-white" />
-                          </div>
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition"><Camera className="w-4 h-4 text-white" /></div>
                           <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={uploadingAvatar} />
                         </>
                       )}
@@ -1421,27 +1423,18 @@ export default function App() {
                       <div className="flex items-start justify-between gap-2">
                         <h2 className="text-sm font-black uppercase tracking-widest truncate">@{activeDisplayName}</h2>
                         {isOwnProfile ? (
-                          <button onClick={() => setIsEditingProfile(!isEditingProfile)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
-                            <Edit3 className="w-2.5 h-2.5" />{isEditingProfile ? 'CANCEL' : 'EDIT'}
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button onClick={() => { setShowSettingsPanel(!showSettingsPanel); setIsEditingProfile(false); }} className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border ${showSettingsPanel ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/30 hover:border-white'}`}>
+                              <Settings className="w-2.5 h-2.5" />{t.settings}
+                            </button>
+                            <button onClick={() => { setIsEditingProfile(!isEditingProfile); setShowSettingsPanel(false); }} className="inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
+                              <Edit3 className="w-2.5 h-2.5" />{isEditingProfile ? t.close : 'EDIT'}
+                            </button>
+                          </div>
                         ) : user && (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => { setSelectedDmUserId(activeProfileId); setActiveTab('dms'); }}
-                              className="px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 text-white/80 hover:border-white"
-                            >
-                              DM
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleFollow(activeProfileId)}
-                              className={`px-2.5 py-1 text-[9px] uppercase tracking-widest border transition ${
-                                myFollowingIds.includes(activeProfileId)
-                                  ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
-                                  : 'border-white/30 text-white/80 hover:border-white'
-                              }`}
-                            >
+                            <button type="button" onClick={() => { setSelectedDmUserId(activeProfileId); setActiveTab('dms'); }} className="px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 text-white/80 hover:border-white">DM</button>
+                            <button type="button" onClick={() => toggleFollow(activeProfileId)} className={`px-2.5 py-1 text-[9px] uppercase tracking-widest border transition ${myFollowingIds.includes(activeProfileId) ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/30 text-white/80 hover:border-white'}`}>
                               {myFollowingIds.includes(activeProfileId) ? 'FOLLOWING' : 'FOLLOW'}
                             </button>
                           </div>
@@ -1461,136 +1454,105 @@ export default function App() {
                     </div>
                   </div>
 
-                  {uploadingAvatar && <p className="text-[10px] uppercase tracking-widest text-white/50">UPLOADING AVATAR...</p>}
+                  {showSettingsPanel && isOwnProfile && (
+                    <div className="space-y-3 pt-3 border-t border-white/15">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] uppercase tracking-widest text-white/70">{t.language}</span>
+                        <div className="flex gap-1">
+                          {['es', 'en', 'fr'].map((code) => (
+                            <button key={code} type="button" onClick={() => setLang(code)} className={`px-2.5 py-1 text-[10px] uppercase font-bold border ${lang === code ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'border-white/25 text-white/70'}`}>
+                              {code}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/80 cursor-pointer">
+                        <span>{t.compactCards}</span>
+                        <input type="checkbox" checked={compactDmCards} onChange={(e) => setCompactDmCards(e.target.checked)} className="accent-white" />
+                      </label>
+                    </div>
+                  )}
 
-                  {!isEditingProfile ? (
+                  {!isEditingProfile && !showSettingsPanel && (
                     <div className="space-y-3 pt-1">
                       {activeProfile?.bio && <p className="text-xs text-white/85 whitespace-pre-line">{activeProfile.bio}</p>}
-
                       {activeProfile?.now_playing && (
                         <a href={`https://open.spotify.com/search/${encodeURIComponent(activeProfile.now_playing)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 text-[11px] px-3 py-2 border border-white/25 bg-[#050505] hover:border-white transition uppercase tracking-wider">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Music className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{activeProfile.now_playing}</span>
-                          </div>
+                          <div className="flex items-center gap-2 min-w-0"><Music className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{activeProfile.now_playing}</span></div>
                           <ExternalLink className="w-3 h-3 text-white/50 shrink-0" />
                         </a>
                       )}
-
                       {activeFavBrandsList.length > 0 && (
-                        <div className="space-y-1.5">
-                          <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">TOP 3 ARCHIVE BRANDS</div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {activeFavBrandsList.map((brand, i) => (
-                              <button key={`${brand}-${i}`} type="button" onClick={() => openTagFeed(brand)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
-                                <Tag className="w-2.5 h-2.5" />{brand}
-                              </button>
-                            ))}
-                          </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeFavBrandsList.map((brand, i) => (
+                            <button key={`${brand}-${i}`} type="button" onClick={() => openTagFeed(brand)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
+                              <Tag className="w-2.5 h-2.5" />{brand}
+                            </button>
+                          ))}
                         </div>
                       )}
-
                       {activeAttendedList.length > 0 && (
-                        <div className="space-y-1.5">
-                          <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">ATTENDED EVENTS [{activeAttendedList.length}]</div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {activeAttendedList.map((evTitle) => (
-                              <span key={evTitle} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2 py-0.5 border border-white/25 bg-white/5">
-                                <Check className="w-2.5 h-2.5" />{evTitle}
-                              </span>
-                            ))}
-                          </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeAttendedList.map((evTitle) => (
+                            <span key={evTitle} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2 py-0.5 border border-white/25 bg-white/5"><Check className="w-2.5 h-2.5" />{evTitle}</span>
+                          ))}
                         </div>
                       )}
                     </div>
-                  ) : (
+                  )}
+
+                  {isEditingProfile && (
                     <form onSubmit={handleSaveProfile} className="space-y-3 pt-3 border-t border-white/15">
-                      <div>
-                        <label className="text-[9px] uppercase tracking-widest text-white/50 block mb-1">BIO</label>
-                        <textarea rows={2} value={editBio} onChange={(e) => setEditBio(e.target.value)} className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
-                      </div>
+                      <textarea rows={2} value={editBio} onChange={(e) => setEditBio(e.target.value)} className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
                       <div className="relative">
-                        <label className="text-[9px] uppercase tracking-widest text-white/50 block mb-1">TRACK (SEARCH SPOTIFY / APPLE)</label>
-                        <input type="text" placeholder="ARTIST OR TRACK..." value={editSong}
-                          onFocus={() => setShowSongDropdown(true)} onBlur={() => setTimeout(() => setShowSongDropdown(false), 180)}
-                          onChange={(e) => { setEditSong(e.target.value); setShowSongDropdown(true); }}
-                          className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
+                        <input type="text" placeholder="TRACK..." value={editSong} onFocus={() => setShowSongDropdown(true)} onBlur={() => setTimeout(() => setShowSongDropdown(false), 180)} onChange={(e) => { setEditSong(e.target.value); setShowSongDropdown(true); }} className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
                         {showSongDropdown && (searchingSong || songResults.length > 0) && (
                           <div className="absolute z-20 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-[#0a0a0a] border border-white/35">
-                            {searchingSong ? (
-                              <div className="px-3 py-2 text-[10px] uppercase tracking-widest text-white/50">SEARCHING...</div>
-                            ) : (
-                              songResults.map((track) => {
-                                const label = `${track.artistName} - ${track.trackName}`;
-                                return (
-                                  <button key={track.trackId} type="button" onMouseDown={() => { setEditSong(label); setShowSongDropdown(false); }} className="w-full text-left px-2.5 py-2 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2.5 border-b border-white/10 last:border-0">
-                                    <img src={track.artworkUrl60} alt="" className="w-8 h-8 object-cover shrink-0 grayscale" />
-                                    <div className="min-w-0">
-                                      <div className="text-[11px] font-bold truncate uppercase">{track.trackName}</div>
-                                      <div className="text-[9px] opacity-60 truncate uppercase">{track.artistName}</div>
-                                    </div>
-                                  </button>
-                                );
-                              })
-                            )}
+                            {songResults.map((track) => {
+                              const label = `${track.artistName} - ${track.trackName}`;
+                              return (
+                                <button key={track.trackId} type="button" onMouseDown={() => { setEditSong(label); setShowSongDropdown(false); }} className="w-full text-left px-2.5 py-2 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2.5 border-b border-white/10 last:border-0">
+                                  <img src={track.artworkUrl60} alt="" className="w-8 h-8 object-cover shrink-0 grayscale" />
+                                  <div className="min-w-0"><div className="text-[11px] font-bold truncate uppercase">{track.trackName}</div><div className="text-[9px] opacity-60 truncate uppercase">{track.artistName}</div></div>
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
-                      <div className="space-y-1.5">
-                        <label className="text-[9px] uppercase tracking-widest text-white/50 block">TOP 3 BRANDS</label>
-                        {[0, 1, 2].map((idx) => (
-                          <input key={idx} type="text" placeholder={`BRAND #${idx + 1}`} value={editBrands[idx]}
-                            onChange={(e) => { const next = [...editBrands]; next[idx] = e.target.value; setEditBrands(next); }}
-                            className="w-full bg-[#050505] border border-white/25 px-3 py-1.5 text-xs uppercase focus:outline-none focus:border-white" />
-                        ))}
-                      </div>
-                      <button type="submit" disabled={savingProfile} className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] disabled:opacity-40">
-                        {savingProfile ? 'SAVING...' : 'SAVE PROFILE'}
-                      </button>
+                      {[0, 1, 2].map((idx) => (
+                        <input key={idx} type="text" placeholder={`ARCHIVE #${idx + 1}`} value={editBrands[idx]} onChange={(e) => { const next = [...editBrands]; next[idx] = e.target.value; setEditBrands(next); }} className="w-full bg-[#050505] border border-white/25 px-3 py-1.5 text-xs uppercase focus:outline-none focus:border-white" />
+                      ))}
+                      <button type="submit" disabled={savingProfile} className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] disabled:opacity-40">{savingProfile ? t.saving : t.saveProfile}</button>
                     </form>
                   )}
 
                   {isOwnProfile && (
                     <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-2 border border-white/25 text-[10px] uppercase tracking-[0.2em] hover:bg-white/10">
-                      <LogOut className="w-3.5 h-3.5" />LOGOUT
+                      <LogOut className="w-3.5 h-3.5" />{t.logout}
                     </button>
                   )}
                 </div>
 
-                {/* PESTAÑAS POSTS / SAVED */}
                 <div className="space-y-2">
                   <div className={`grid ${isOwnProfile ? 'grid-cols-2' : 'grid-cols-1'} border border-white/20`}>
-                    <button onClick={() => setProfileSubTab('posts')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition ${profileSubTab === 'posts' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
-                      ARCHIVE [{activeProfilePosts.length}]
-                    </button>
+                    <button onClick={() => setProfileSubTab('posts')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition ${profileSubTab === 'posts' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>ARCHIVE [{activeProfilePosts.length}]</button>
                     {isOwnProfile && (
-                      <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
-                        SAVED [{savedPostsList.length}]
-                      </button>
+                      <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>SAVED [{savedPostsList.length}]</button>
                     )}
                   </div>
-
                   {(() => {
                     const list = profileSubTab === 'posts' ? activeProfilePosts : savedPostsList;
                     return list.length === 0 ? (
-                      <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">
-                        {profileSubTab === 'posts' ? 'NO ENTRIES' : 'NO SAVED POSTS'}
-                      </div>
+                      <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">{t.emptyArchive}</div>
                     ) : (
                       <div className="grid grid-cols-3 gap-px bg-white/15 border border-white/15">
                         {list.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setSelectedPostModal(p)}
-                            className="aspect-square bg-[#050505] overflow-hidden relative group text-left"
-                          >
+                          <button key={p.id} type="button" onClick={() => setSelectedPostModal(p)} className="aspect-square bg-[#050505] overflow-hidden relative group text-left">
                             {p.media_type === 'video' ? (
                               <>
                                 <video src={p.media_url} preload="metadata" playsInline className="w-full h-full object-cover" />
-                                <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30">
-                                  <Film className="w-3 h-3 text-white" />
-                                </span>
+                                <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
                               </>
                             ) : (
                               <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
@@ -1617,29 +1579,20 @@ export default function App() {
         )}
       </main>
 
-      {/* MODAL PARA ELEGIR DESTINATARIO AL COMPARTIR POR DM */}
       {sharePostTarget && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="w-full max-w-sm border border-white/30 bg-[#0a0a0a] p-4 space-y-3">
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
-              <span className="text-xs font-bold uppercase tracking-widest">SEND TO DM</span>
-              <button type="button" onClick={() => setSharePostTarget(null)} className="text-white/60 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
+              <span className="text-xs font-bold uppercase tracking-widest">{t.sendToDm}</span>
+              <button type="button" onClick={() => setSharePostTarget(null)} className="text-white/60 hover:text-white"><X className="w-4 h-4" /></button>
             </div>
             {dmRecipients.length === 0 ? (
-              <p className="text-[11px] uppercase tracking-widest text-white/40 py-4 text-center">NO OTHER USERS YET</p>
+              <p className="text-[11px] uppercase tracking-widest text-white/40 py-4 text-center">{t.noOtherUsers}</p>
             ) : (
               <div className="max-h-60 overflow-y-auto divide-y divide-white/10">
                 {dmRecipients.map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => sendPostToUserDM(sharePostTarget, u.id)}
-                    className="w-full py-2.5 px-2 flex items-center justify-between text-left text-xs uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition"
-                  >
-                    <span>@{u.username}</span>
-                    <Send className="w-3.5 h-3.5" />
+                  <button key={u.id} type="button" onClick={() => sendPostToUserDM(sharePostTarget, u.id)} className="w-full py-2.5 px-2 flex items-center justify-between text-left text-xs uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                    <span>@{u.username}</span><Send className="w-3.5 h-3.5" />
                   </button>
                 ))}
               </div>
@@ -1648,17 +1601,12 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL DE POST COMPLETO (DESDE ARCHIVE / SAVED / DM) */}
       {selectedPostModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-md space-y-2 my-auto">
             <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedPostModal(null)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#050505] border border-white/40 text-[10px] uppercase tracking-widest hover:bg-[#f4f4f4] hover:text-[#050505]"
-              >
-                <X className="w-3.5 h-3.5" />CLOSE
+              <button type="button" onClick={() => setSelectedPostModal(null)} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#050505] border border-white/40 text-[10px] uppercase tracking-widest hover:bg-[#f4f4f4] hover:text-[#050505]">
+                <X className="w-3.5 h-3.5" />{t.close}
               </button>
             </div>
             {renderPostCard(posts.find((p) => p.id === selectedPostModal.id) || selectedPostModal)}
@@ -1668,11 +1616,11 @@ export default function App() {
 
       <nav className="fixed bottom-0 inset-x-0 bg-[#050505] border-t border-white/25 z-30">
         <div className="max-w-md mx-auto flex justify-around py-3">
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('feed'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'feed' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><Flame className="w-4 h-4" />Feed</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('map'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'map' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MapPin className="w-4 h-4" />Mapa</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('upload'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'upload' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><PlusSquare className="w-4 h-4" />Subir</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('dms'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'dms' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MessageSquare className="w-4 h-4" />DMs</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('profile'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'profile' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><User className="w-4 h-4" />Perfil</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('feed'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'feed' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><Flame className="w-4 h-4" />{t.tabFeed}</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('map'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'map' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MapPin className="w-4 h-4" />{t.tabMap}</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('upload'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'upload' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><PlusSquare className="w-4 h-4" />{t.tabUpload}</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('dms'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'dms' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MessageSquare className="w-4 h-4" />{t.tabDms}</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('profile'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'profile' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><User className="w-4 h-4" />{t.tabProfile}</button>
         </div>
       </nav>
     </div>
