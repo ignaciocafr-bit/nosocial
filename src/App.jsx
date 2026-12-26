@@ -1,24 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Flame,
-  PlusSquare,
-  MessageSquare,
-  User,
-  Heart,
-  Disc3,
-  Upload,
-  Send,
-  Tag,
-  Lock,
-  Sparkles,
-  LogOut,
-  Check,
-  Search,
-  X,
-  MapPin,
-  ExternalLink,
-  Calendar,
-  Plus,
+  Flame, PlusSquare, MessageSquare, User, Heart, Disc3, Upload, Send,
+  Tag, Lock, Sparkles, LogOut, Check, Search, X, MapPin, ExternalLink, Calendar, Plus,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -80,6 +63,7 @@ export default function App() {
 
   const [events, setEvents] = useState([]);
   const [selectedCity, setSelectedCity] = useState('Todas');
+  const [eventSearch, setEventSearch] = useState('');
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [newEvent, setNewEvent] = useState({
     title: '', venue: '', city: 'Madrid', schedule: '',
@@ -111,17 +95,13 @@ export default function App() {
       setUser(currentUser);
       if (currentUser) fetchProfile(currentUser.id);
     });
-
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       const currentUser = session?.user ?? null;
       setUser(currentUser);
       if (currentUser) fetchProfile(currentUser.id);
       else setProfile(null);
     });
-
-    fetchPosts();
-    fetchMessages();
-    fetchEvents();
+    fetchPosts(); fetchMessages(); fetchEvents();
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
@@ -131,62 +111,53 @@ export default function App() {
       if (!error && data) setProfile(data);
       const { count } = await supabase.from('profiles').select('*', { count: 'exact', head: true });
       if (count !== null) setTotalMembers(count);
-    } catch (err) {
-      console.error(err);
-    }
+    } catch (err) { console.error(err); }
   }
 
   async function fetchPosts() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*, profiles(username, now_playing)')
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.from('posts').select('*, profiles(username, now_playing)').order('created_at', { ascending: false });
       if (!error && data) setPosts(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+    } catch (err) { console.error(err); } finally { setLoading(false); }
   }
 
   async function fetchMessages() {
     try {
       const { data, error } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
       if (!error && data) setMessages(data);
-    } catch (err) {
-      console.error(err);
-    }
+    } catch (err) { console.error(err); }
   }
 
   async function fetchEvents() {
     try {
       const { data, error } = await supabase.from('events').select('*').order('city', { ascending: true });
       if (!error && data) setEvents(data);
-    } catch (err) {
-      console.error(err);
-    }
+    } catch (err) { console.error(err); }
   }
 
   const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
-  const filteredEvents = useMemo(() => (selectedCity === 'Todas' ? events : events.filter((e) => e.city === selectedCity)), [events, selectedCity]);
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    return events.filter((e) => {
+      const matchCity = selectedCity === 'Todas' || e.city === selectedCity;
+      const matchSearch = !q || e.title?.toLowerCase().includes(q) || e.venue?.toLowerCase().includes(q) || e.city?.toLowerCase().includes(q) || e.genre?.toLowerCase().includes(q);
+      return matchCity && matchSearch;
+    });
+  }, [events, selectedCity, eventSearch]);
 
   useEffect(() => {
     if (activeTab !== 'map') {
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-        markersLayerRef.current = null;
-      }
+      if (mapInstanceRef.current) { mapInstanceRef.current.remove(); mapInstanceRef.current = null; markersLayerRef.current = null; }
       return;
     }
     if (!window.L || !mapContainerRef.current) return;
 
     if (!mapInstanceRef.current) {
       const map = window.L.map(mapContainerRef.current, { center: [40.2, -3.7], zoom: 5 });
-      window.L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 19,
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap', maxZoom: 19,
       }).addTo(map);
       markersLayerRef.current = window.L.layerGroup().addTo(map);
       mapInstanceRef.current = map;
@@ -201,7 +172,7 @@ export default function App() {
       if (typeof ev.lat !== 'number' || typeof ev.lng !== 'number') return;
       validBounds.push([ev.lat, ev.lng]);
       const marker = window.L.circleMarker([ev.lat, ev.lng], {
-        radius: 7, fillColor: '#ede6db', color: '#0e0d0c', weight: 2, opacity: 1, fillOpacity: 0.95,
+        radius: 7, fillColor: '#111111', color: '#ffffff', weight: 2, opacity: 1, fillOpacity: 0.95,
       });
       marker.bindPopup(`
         <div style="font-family:monospace;color:#0e0d0c;min-width:170px;">
@@ -216,10 +187,10 @@ export default function App() {
     });
 
     if (validBounds.length > 0) {
-      if (selectedCity === 'Todas') map.setView([40.2, -3.7], 5);
+      if (selectedCity === 'Todas' && !eventSearch.trim()) map.setView([40.2, -3.7], 5);
       else map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 13 });
     }
-  }, [activeTab, filteredEvents, selectedCity]);
+  }, [activeTab, filteredEvents, selectedCity, eventSearch]);
     async function handleAddEvent(e) {
     e.preventDefault();
     if (!user) { setActiveTab('profile'); return; }
@@ -244,10 +215,11 @@ export default function App() {
     return Array.from(new Set([...fromPosts, ...DEFAULT_ARCHIVE_BRANDS]));
   }, [posts]);
 
+  // Sin límite .slice(): ahora muestra TODAS las marcas con scroll
   const uploadTagSuggestions = useMemo(() => {
     const q = archiveTag.trim().toLowerCase();
-    if (!q) return allAvailableTags.slice(0, 8);
-    return allAvailableTags.filter((t) => t.toLowerCase().includes(q)).slice(0, 8);
+    if (!q) return allAvailableTags;
+    return allAvailableTags.filter((t) => t.toLowerCase().includes(q));
   }, [archiveTag, allAvailableTags]);
 
   const filteredPosts = useMemo(() => {
@@ -445,17 +417,27 @@ export default function App() {
               </form>
             )}
 
+            {/* Buscador de fiestas */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input type="text" placeholder="Buscar fiesta, sala, ciudad o género..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} className="w-full bg-white/[0.04] border border-white/15 rounded pl-9 pr-8 py-2 text-xs focus:outline-none focus:border-white/40" />
+              {eventSearch && (
+                <button onClick={() => setEventSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"><X className="w-3.5 h-3.5" /></button>
+              )}
+            </div>
+
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {cities.map((city) => (
                 <button key={city} onClick={() => setSelectedCity(city)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-wider rounded border transition ${selectedCity === city ? 'bg-[#ede6db] text-[#0e0d0c] border-[#ede6db] font-bold' : 'border-white/15 text-white/60 hover:text-white'}`}>{city}</button>
               ))}
             </div>
 
-            <div ref={mapContainerRef} className="w-full h-72 rounded-lg overflow-hidden border border-white/15 bg-[#161412] z-0" />
+            {/* Mapa oscuro sin API key */}
+            <div ref={mapContainerRef} style={{ filter: 'invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)' }} className="w-full h-72 rounded-lg overflow-hidden border border-white/15 bg-[#161412] z-0" />
 
             <div className="space-y-2.5">
               {filteredEvents.length === 0 ? (
-                <p className="text-center text-xs text-white/40 py-6">No hay eventos guardados todavía.</p>
+                <p className="text-center text-xs text-white/40 py-6">No se encontraron fiestas.</p>
               ) : (
                 filteredEvents.map((ev) => (
                   <div key={ev.id} className="border border-white/10 bg-white/[0.02] rounded-lg p-3 flex items-start justify-between gap-3">
@@ -493,7 +475,7 @@ export default function App() {
                 onChange={(e) => { setArchiveTag(e.target.value); setShowTagSuggestions(true); }}
                 className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-sm focus:outline-none focus:border-white/40" />
               {showTagSuggestions && uploadTagSuggestions.length > 0 && (
-                <div className="absolute z-10 left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-[#161412] border border-white/20 rounded shadow-lg">
+                <div className="absolute z-10 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-[#161412] border border-white/20 rounded shadow-lg">
                   {uploadTagSuggestions.map((tag) => (
                     <button key={tag} type="button" onMouseDown={() => { setArchiveTag(tag); setShowTagSuggestions(false); }} className="w-full text-left px-3 py-2 text-xs text-white/80 hover:bg-white/10 flex items-center gap-2 border-b border-white/5 last:border-0">
                       <Tag className="w-3 h-3 text-white/50" />{tag}
