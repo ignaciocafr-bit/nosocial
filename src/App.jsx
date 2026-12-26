@@ -21,6 +21,7 @@ export default function App() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
 
   // Estado para Login / Registro
   const [email, setEmail] = useState('');
@@ -44,11 +45,19 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser) fetchProfile(currentUser.id);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser) {
+        fetchProfile(currentUser.id);
+      } else {
+        setProfile(null);
+      }
     });
 
     fetchPosts();
@@ -58,6 +67,21 @@ export default function App() {
       listener?.subscription?.unsubscribe();
     };
   }, []);
+
+  async function fetchProfile(userId) {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+      if (!error && data) {
+        setProfile(data);
+      }
+    } catch (err) {
+      console.error('Error cargando perfil:', err);
+    }
+  }
 
   async function fetchPosts() {
     setLoading(true);
@@ -102,14 +126,16 @@ export default function App() {
         return;
       }
       if (data?.user) {
+        const chosenUsername = username.trim() || email.split('@')[0];
         await supabase.from('profiles').insert([
           {
             id: data.user.id,
-            username: username || email.split('@')[0],
+            username: chosenUsername,
             bio: 'archive / sound',
             now_playing: 'Offline',
           },
         ]);
+        setProfile({ username: chosenUsername });
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -119,6 +145,7 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
+    setProfile(null);
   }
 
   async function handleCreatePost(e) {
@@ -196,7 +223,7 @@ export default function App() {
     const { error } = await supabase.from('messages').insert([
       {
         sender_id: user.id,
-        receiver_id: user.id, // Cambia por el ID del destinatario cuando elijas chat
+        receiver_id: user.id,
         content: newMessage.trim(),
       },
     ]);
@@ -206,6 +233,8 @@ export default function App() {
       fetchMessages();
     }
   }
+
+  const displayName = profile?.username || (user ? user.email.split('@')[0] : 'guest');
 
   return (
     <div className="min-h-screen bg-[#0e0d0c] text-[#ede6db] flex flex-col font-mono">
@@ -221,7 +250,7 @@ export default function App() {
         </div>
         <div className="flex items-center gap-2 text-xs text-white/50">
           <Disc3 className="w-4 h-4 animate-spin" style={{ animationDuration: '6s' }} />
-          <span>{user ? user.email.split('@')[0] : 'guest'}</span>
+          <span>@{displayName}</span>
         </div>
       </header>
 
@@ -418,7 +447,7 @@ export default function App() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-base font-bold">
-                      @{user.email.split('@')[0]}
+                      @{displayName}
                     </h2>
                     <p className="text-xs text-white/50">{user.email}</p>
                   </div>
