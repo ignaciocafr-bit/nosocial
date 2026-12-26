@@ -36,47 +36,68 @@ import {
 import { supabase } from './supabaseClient';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const LANG_STORAGE_KEY = 'nosocial_lang_v1';
 
 const DEFAULT_ARCHIVE_BRANDS = [
-  'BALENCIAGA',
-  'RICK OWENS',
-  'VETEMENTS',
-  'YOHJI YAMAMOTO',
-  'RAF SIMONS',
-  'MAISON MARGIELA',
-  'STONE ISLAND',
-  'C.P. COMPANY',
-  'HELMUT LANG',
-  'ACNE STUDIOS',
+  'Rick Owens', 'Rick Owens DRKSHDW', 'Maison Margiela', 'MM6 Maison Margiela',
+  'Enfants Riches Déprimés', 'Boris Bidjan Saberi', 'Guidi', 'Ann Demeulemeester',
+  'Yohji Yamamoto', 'Number (N)ine', 'Undercover', 'Comme des Garçons',
+  'Kapital', 'Visvim', 'Neighborhood', 'WTAPS', 'Cav Empt', 'Kiko Kostadinov',
+  'Jean Paul Gaultier', 'Balenciaga', 'Vetements', 'Raf Simons', 'Helmut Lang',
+  'Prada', 'Miu Miu', 'Saint Laurent', 'Celine', 'Dior', 'Acne Studios',
+  'Dsquared2', 'Chrome Hearts', 'Carhartt WIP', 'Timberland', 'Harley-Davidson',
+  'New Rock', 'Salomon', 'Nike', 'Adidas', "Arc'teryx", 'Stone Island',
+  'C.P. Company', 'Zara', 'Archive', 'Custom',
 ];
 
+const BRAND_LINKS = {
+  'Rick Owens': 'https://www.rickowens.eu',
+  'Rick Owens DRKSHDW': 'https://www.rickowens.eu',
+  'Maison Margiela': 'https://www.maisonmargiela.com',
+  'MM6 Maison Margiela': 'https://www.maisonmargiela.com',
+  'Enfants Riches Déprimés': 'https://enfantsrichesdeprimes.com',
+  'Balenciaga': 'https://www.balenciaga.com',
+  'Vetements': 'https://vetements.com',
+  'Dsquared2': 'https://www.dsquared2.com',
+  'Timberland': 'https://www.timberland.es',
+  'Harley-Davidson': 'https://www.harley-davidson.com',
+  'Zara': 'https://www.zara.com/es',
+};
+
+function getBrandShopUrl(brandName) {
+  if (!brandName) return null;
+  if (BRAND_LINKS[brandName]) return BRAND_LINKS[brandName];
+  return `https://www.grailed.com/shop?query=${encodeURIComponent(brandName)}`;
+}
+
 const RADIO_STATIONS = [
-  { name: 'NTS 1 // LONDON', url: 'https://stream-relay-geo.ntslive.net/stream' },
-  { name: 'NTS 2 // LONDON', url: 'https://stream-relay-geo.ntslive.net/stream2' },
-  { name: 'DUBLAB // LA', url: 'https://dublab.out.airtime.pro/dublab_a' },
-  { name: 'RADIO 3 // EXTERNAL', externalUrl: 'https://www.rtve.es/play/radio/radio3/' },
+  { id: 'nts-dark', name: 'NTS // DARK & ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
+  { id: 'nts-main', name: 'NTS // EXP & SYNTH', url: 'https://stream-relay-geo.ntslive.net/stream' },
+  { id: 'soma-drone', name: 'SOMA // DRONE & AMBIENT', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
+  { id: 'dublab', name: 'DUBLAB // LA', url: 'https://dublab.out.airtime.pro/dublab_a' },
+  { id: 'es-under', name: 'ES // HIPHOP · REGGAETON · TRAP UNDER', externalUrl: 'https://zonarap.es/' },
 ];
 
 const TRANSLATIONS = {
   es: {
-    comments: 'COMENTARIOS',
-    writeComment: 'ESCRIBIR COMENTARIO...',
-    loginComment: 'INICIA SESIÓN PARA COMENTAR',
-    followingList: 'SIGUIENDO',
+    comments: 'COMMENTS',
+    writeComment: 'ESCRIBIR COMMENT...',
+    loginComment: 'ENTRA PARA COMENTAR',
+    followingList: 'SIGUIENDO A',
     noFollowing: 'AÚN NO SIGUES A NADIE',
     sortTop: 'TOP',
     sortNew: 'RECIENTES',
     mediaAll: 'TODO',
     mediaImage: 'FOTO',
-    mediaVideo: 'VIDEO',
+    mediaVideo: 'VÍDEO',
     allCities: 'TODAS CIUDADES',
     loading: 'CARGANDO ARCHIVE...',
     noMatches: 'SIN RESULTADOS',
     emptyArchive: 'ARCHIVE VACÍO',
-    uploadFirst: 'SUBIR PRIMER ARCHIVE',
+    uploadFirst: 'SUBIR PRIMER ENTRY',
     close: 'CERRAR',
-    loginRequired: 'INICIA SESIÓN REQUERIDA',
-    selectMedia: 'SELECCIONAR FOTO O VIDEO (MAX 50MB)',
+    loginRequired: 'INICIA SESIÓN EN PERFIL',
+    selectMedia: 'SELECCIONAR FOTO O VÍDEO (MAX 50MB)',
     uploading: 'SUBIENDO...',
     publish: 'PUBLICAR',
     noOtherUsers: 'NO HAY OTROS USUARIOS',
@@ -99,8 +120,8 @@ const TRANSLATIONS = {
   },
   en: {
     comments: 'COMMENTS',
-    writeComment: 'WRITE A COMMENT...',
-    loginComment: 'LOG IN TO COMMENT',
+    writeComment: 'WRITE COMMENT...',
+    loginComment: 'LOGIN TO COMMENT',
     followingList: 'FOLLOWING',
     noFollowing: 'NOT FOLLOWING ANYONE YET',
     sortTop: 'TOP',
@@ -111,22 +132,22 @@ const TRANSLATIONS = {
     allCities: 'ALL CITIES',
     loading: 'LOADING ARCHIVE...',
     noMatches: 'NO MATCHES',
-    emptyArchive: 'EMPTY ARCHIVE',
-    uploadFirst: 'UPLOAD FIRST ARCHIVE',
+    emptyArchive: 'ARCHIVE EMPTY',
+    uploadFirst: 'UPLOAD FIRST ENTRY',
     close: 'CLOSE',
-    loginRequired: 'LOGIN REQUIRED',
+    loginRequired: 'LOGIN REQUIRED IN PROFILE',
     selectMedia: 'SELECT PHOTO OR VIDEO (MAX 50MB)',
     uploading: 'UPLOADING...',
     publish: 'PUBLISH',
-    noOtherUsers: 'NO OTHER USERS',
+    noOtherUsers: 'NO OTHER USERS YET',
     backProfile: 'BACK TO MY PROFILE',
     settings: 'SETTINGS',
     language: 'LANGUAGE',
     compactCards: 'COMPACT DM CARDS',
     saving: 'SAVING...',
     saveProfile: 'SAVE PROFILE',
-    logout: 'LOG OUT',
-    sendToDm: 'SEND VIA DM',
+    logout: 'LOGOUT',
+    sendToDm: 'SEND TO DM',
     privateAccountTitle: 'PRIVATE ACCOUNT // FOLLOWERS ONLY',
     privateAccountDesc: 'FOLLOW THIS ACCOUNT TO VIEW ITS ARCHIVE.',
     privateAccountToggle: 'PRIVATE ACCOUNT (FOLLOWERS ONLY)',
@@ -137,9 +158,9 @@ const TRANSLATIONS = {
     tabProfile: 'PROFILE',
   },
   fr: {
-    comments: 'COMMENTAIRES',
-    writeComment: 'ÉCRIRE UN COMMENTAIRE...',
-    loginComment: 'CONNECTEZ-VOUS POUR COMMENTER',
+    comments: 'COMMENTS',
+    writeComment: 'ÉCRIRE UN COMMENT...',
+    loginComment: 'CONNECTEZ-VOUS',
     followingList: 'ABONNEMENTS',
     noFollowing: 'AUCUN ABONNEMENT',
     sortTop: 'TOP',
@@ -151,19 +172,19 @@ const TRANSLATIONS = {
     loading: 'CHARGEMENT ARCHIVE...',
     noMatches: 'AUCUN RÉSULTAT',
     emptyArchive: 'ARCHIVE VIDE',
-    uploadFirst: 'PUBLIER LA PREMIÈRE ARCHIVE',
+    uploadFirst: 'PUBLIER LE PREMIER ENTRY',
     close: 'FERMER',
-    loginRequired: 'CONNEXION REQUISE',
+    loginRequired: 'CONNEXION REQUISE DANS PROFIL',
     selectMedia: 'CHOISIR PHOTO OU VIDÉO (MAX 50MO)',
     uploading: 'ENVOI...',
     publish: 'PUBLIER',
     noOtherUsers: 'AUCUN AUTRE UTILISATEUR',
-    backProfile: 'RETOUR À MON PROFIL',
+    backProfile: 'RETOUR MON PROFIL',
     settings: 'PARAMÈTRES',
     language: 'LANGUE',
     compactCards: 'CARTES DM COMPACTES',
     saving: 'ENREGISTREMENT...',
-    saveProfile: 'ENREGISTRER LE PROFIL',
+    saveProfile: 'ENREGISTRER PROFIL',
     logout: 'DÉCONNEXION',
     sendToDm: 'ENVOYER EN DM',
     privateAccountTitle: 'COMPTE PRIVÉ // ABONNÉS',
@@ -177,13 +198,20 @@ const TRANSLATIONS = {
   },
 };
 
-function getBrandShopUrl(brand) {
-  return `https://www.grailed.com/shop?query=${encodeURIComponent(brand)}`;
-}
-
 export default function App() {
-  const [lang, setLang] = useState('es');
+  const [lang, setLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      return saved && TRANSLATIONS[saved] ? saved : 'es';
+    } catch {
+      return 'es';
+    }
+  });
   const t = TRANSLATIONS[lang] || TRANSLATIONS.es;
+
+  useEffect(() => {
+    try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {}
+  }, [lang]);
 
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -208,6 +236,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('feed');
   const [loading, setLoading] = useState(true);
+  const [dbError, setDbError] = useState('');
 
   const [posts, setPosts] = useState([]);
   const [feedMode, setFeedMode] = useState('all');
@@ -248,14 +277,8 @@ export default function App() {
   const [eventSearch, setEventSearch] = useState('');
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [newEvent, setNewEvent] = useState({
-    title: '',
-    venue: '',
-    city: 'Madrid',
-    schedule: '',
-    genre: '',
-    lat: '40.4168',
-    lng: '-3.7038',
-    ticket_url: '',
+    title: '', venue: '', city: 'Madrid', schedule: '',
+    genre: '', lat: '40.4168', lng: '-3.7038', ticket_url: '',
   });
 
   const [isSignUp, setIsSignUp] = useState(false);
@@ -282,16 +305,11 @@ export default function App() {
     setEditSong(profile.now_playing || '');
     const favs = Array.isArray(profile.favorite_brands) ? profile.favorite_brands : [];
     setEditBrands([favs[0] || '', favs[1] || '', favs[2] || '']);
-    if (typeof profile.is_private === 'boolean') {
-      setIsPrivateAccount(profile.is_private);
-    }
+    if (typeof profile.is_private === 'boolean') setIsPrivateAccount(profile.is_private);
   }, [profile]);
 
   useEffect(() => {
-    if (!file) {
-      setPreviewUrl('');
-      return;
-    }
+    if (!file) { setPreviewUrl(''); return; }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
@@ -299,16 +317,11 @@ export default function App() {
 
   useEffect(() => {
     const q = editSong.trim();
-    if (!isEditingProfile || q.length < 2) {
-      setSongResults([]);
-      return;
-    }
+    if (!isEditingProfile || q.length < 2) { setSongResults([]); return; }
     const timer = setTimeout(async () => {
       setSearchingSong(true);
       try {
-        const res = await fetch(
-          `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=6`
-        );
+        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=6`);
         const data = await res.json();
         setSongResults(Array.isArray(data?.results) ? data.results : []);
       } catch {
@@ -321,57 +334,79 @@ export default function App() {
   }, [editSong, isEditingProfile]);
 
   async function fetchProfile(userId) {
-    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    const { data } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
     if (data) setProfile(data);
   }
 
   async function fetchAllProfiles() {
-    const { data } = await supabase.from('profiles').select('*');
-    if (data) setAllProfiles(data);
+    const { data, error } = await supabase.from('profiles').select('*');
+    if (!error && Array.isArray(data)) setAllProfiles(data);
   }
 
   async function fetchPosts() {
-    const { data } = await supabase
-      .from('posts')
-      .select('*, profiles(username, avatar_url, is_private)')
-      .order('created_at', { ascending: false });
-    if (data) setPosts(data);
-  }
+    setLoading(true);
+    setDbError('');
+    try {
+      const joinRes = await supabase
+        .from('posts')
+        .select('*, profiles(username, avatar_url, is_private)')
+        .order('created_at', { ascending: false });
 
-  async function fetchEvents() {
-    const { data } = await supabase.from('events').select('*').order('created_at', { ascending: false });
-    if (data) setEvents(data);
-  }
-
-  async function fetchRespects(currentUserId) {
-    const { data } = await supabase.from('respects').select('*');
-    if (data) {
-      setAllRespects(data);
-      if (currentUserId) {
-        setRespectedIds(data.filter((r) => r.user_id === currentUserId).map((r) => r.post_id));
+      if (!joinRes.error) {
+        setPosts(Array.isArray(joinRes.data) ? joinRes.data : []);
+        return;
       }
+
+      const fallbackRes = await supabase
+        .from('posts')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (fallbackRes.error) {
+        setDbError(fallbackRes.error.message || 'Error al cargar posts');
+        setPosts([]);
+      } else {
+        setPosts(Array.isArray(fallbackRes.data) ? fallbackRes.data : []);
+      }
+    } catch (err) {
+      setDbError(err?.message || 'Error de conexión');
+    } finally {
+      setLoading(false);
     }
   }
 
-  async function fetchSavedPosts(currentUserId) {
+  async function fetchEvents() {
+    const { data } = await supabase.from('events').select('*').order('city', { ascending: true });
+    if (Array.isArray(data)) setEvents(data);
+  }
+
+  async function fetchRespects(currentUserId = user?.id) {
+    const { data } = await supabase.from('respects').select('post_id, user_id');
+    if (Array.isArray(data)) {
+      setAllRespects(data);
+      if (currentUserId) setRespectedIds(data.filter((r) => r.user_id === currentUserId).map((r) => r.post_id));
+    }
+  }
+
+  async function fetchSavedPosts(currentUserId = user?.id) {
     if (!currentUserId) { setSavedPostIds([]); return; }
     const { data } = await supabase.from('saved_posts').select('post_id').eq('user_id', currentUserId);
-    if (data) setSavedPostIds(data.map((s) => s.post_id));
+    if (Array.isArray(data)) setSavedPostIds(data.map((s) => s.post_id));
   }
 
   async function fetchComments() {
     const { data } = await supabase.from('comments').select('*').order('created_at', { ascending: true });
-    if (data) setComments(data);
+    if (Array.isArray(data)) setComments(data);
   }
 
   async function fetchCommentRespects() {
-    const { data } = await supabase.from('comment_respects').select('*');
-    if (data) setCommentRespects(data);
+    const { data } = await supabase.from('comment_respects').select('comment_id, user_id');
+    if (Array.isArray(data)) setCommentRespects(data);
   }
 
   async function fetchFollows() {
-    const { data } = await supabase.from('follows').select('*');
-    if (data) setFollows(data);
+    const { data } = await supabase.from('follows').select('follower_id, following_id');
+    if (Array.isArray(data)) setFollows(data);
   }
 
   async function fetchMessages(currentUserId = user?.id) {
@@ -381,13 +416,12 @@ export default function App() {
       .select('*')
       .or(`sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`)
       .order('created_at', { ascending: true });
-    if (data) setMessages(data);
+    if (Array.isArray(data)) setMessages(data);
   }
 
   useEffect(() => {
     let mounted = true;
     async function init() {
-      setLoading(true);
       const { data: { session } } = await supabase.auth.getSession();
       const currentUser = session?.user || null;
       if (!mounted) return;
@@ -404,7 +438,6 @@ export default function App() {
         fetchMessages(currentUser?.id),
       ]);
       if (currentUser) await fetchProfile(currentUser.id);
-      if (mounted) setLoading(false);
     }
     init();
 
@@ -457,15 +490,8 @@ export default function App() {
     const nextSt = RADIO_STATIONS[nextIdx];
     const audio = audioRef.current;
     if (!audio) return;
-    if (nextSt.externalUrl) {
-      audio.pause();
-      setIsRadioPlaying(false);
-      return;
-    }
-    if (isRadioPlaying) {
-      audio.src = nextSt.url;
-      audio.play().catch(() => setRadioError(true));
-    }
+    if (nextSt.externalUrl) { audio.pause(); setIsRadioPlaying(false); return; }
+    if (isRadioPlaying) { audio.src = nextSt.url; audio.play().catch(() => setRadioError(true)); }
   }
 
   function toggleMute() {
@@ -479,11 +505,7 @@ export default function App() {
     const d = new Date(createdAt);
     if (Number.isNaN(d.getTime())) return '';
     const locale = lang === 'en' ? 'en-GB' : lang === 'fr' ? 'fr-FR' : 'es-ES';
-    return d.toLocaleDateString(locale, {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }).toUpperCase();
+    return d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
   }
 
   const myFollowingIds = useMemo(
@@ -491,13 +513,8 @@ export default function App() {
     [follows, user]
   );
 
-  function getFollowerCount(profileId) {
-    return follows.filter((f) => f.following_id === profileId).length;
-  }
-
-  function getFollowingCount(profileId) {
-    return follows.filter((f) => f.follower_id === profileId).length;
-  }
+  function getFollowerCount(profileId) { return follows.filter((f) => f.following_id === profileId).length; }
+  function getFollowingCount(profileId) { return follows.filter((f) => f.follower_id === profileId).length; }
 
   function openUserProfile(targetUserId) {
     setSelectedPostModal(null);
@@ -514,6 +531,7 @@ export default function App() {
     const exists = myFollowingIds.includes(targetUserId);
     if (exists) {
       setFollows((prev) => prev.filter((f) => !(f.follower_id === user.id && f.following_id === targetUserId)));
+      if (selectedFollowingUserId === targetUserId) setSelectedFollowingUserId('');
       await supabase.from('follows').delete().match({ follower_id: user.id, following_id: targetUserId });
     } else {
       setFollows((prev) => [...prev, { follower_id: user.id, following_id: targetUserId }]);
@@ -527,15 +545,10 @@ export default function App() {
     setSavingPrivacy(true);
     setIsPrivateAccount(nextValue);
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ is_private: nextValue })
-        .eq('id', user.id);
+      const { error } = await supabase.from('profiles').update({ is_private: nextValue }).eq('id', user.id);
       if (error) throw error;
       setProfile((prev) => (prev ? { ...prev, is_private: nextValue } : prev));
-      setAllProfiles((prev) =>
-        prev.map((p) => (p.id === user.id ? { ...p, is_private: nextValue } : p))
-      );
+      setAllProfiles((prev) => prev.map((p) => (p.id === user.id ? { ...p, is_private: nextValue } : p)));
     } catch (err) {
       setIsPrivateAccount(!nextValue);
       alert('PRIVACY ERROR: ' + err.message);
@@ -557,7 +570,7 @@ export default function App() {
   }
 
   async function handleDeletePost(postId) {
-    if (!user) return;
+    if (!user || !window.confirm('DELETE THIS ARCHIVE ENTRY?')) return;
     await supabase.from('posts').delete().match({ id: postId, user_id: user.id });
     setPosts((prev) => prev.filter((p) => p.id !== postId));
     if (selectedPostModal?.id === postId) setSelectedPostModal(null);
@@ -571,10 +584,7 @@ export default function App() {
       .insert([{ post_id: postId, user_id: user.id, content: newCommentText.trim() }])
       .select()
       .single();
-    if (!error && data) {
-      setComments((prev) => [...prev, data]);
-      setNewCommentText('');
-    }
+    if (!error && data) { setComments((prev) => [...prev, data]); setNewCommentText(''); }
   }
 
   async function toggleCommentRespect(commentId) {
@@ -606,7 +616,7 @@ export default function App() {
   }
 
   async function handleShareExternal(post) {
-    const shareUrl = window.location.href;
+    const shareUrl = `${window.location.origin}/?post=${post.id}`;
     const text = post.caption ? `${post.caption} — NO//SOCIAL` : 'NO//SOCIAL ARCHIVE';
     if (navigator.share) {
       try { await navigator.share({ title: 'NO//SOCIAL', text, url: shareUrl }); return; } catch {}
@@ -617,9 +627,7 @@ export default function App() {
   async function toggleAttendedEvent(eventTitle) {
     if (!user) { setActiveTab('profile'); return; }
     const current = Array.isArray(profile?.attended_events) ? profile.attended_events : [];
-    const next = current.includes(eventTitle)
-      ? current.filter((item) => item !== eventTitle)
-      : [...current, eventTitle];
+    const next = current.includes(eventTitle) ? current.filter((item) => item !== eventTitle) : [...current, eventTitle];
     const { error } = await supabase.from('profiles').update({ attended_events: next }).eq('id', user.id);
     if (!error) {
       setProfile((prev) => ({ ...(prev || {}), attended_events: next }));
@@ -652,7 +660,7 @@ export default function App() {
     e.preventDefault();
     if (!user) return;
     setSavingProfile(true);
-    const cleanBrands = editBrands.map((b) => b.trim()).filter(Boolean);
+    const cleanBrands = editBrands.map((b) => b.trim()).filter(Boolean).slice(0, 3);
     const { error } = await supabase
       .from('profiles')
       .update({ bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands })
@@ -660,9 +668,7 @@ export default function App() {
     setSavingProfile(false);
     if (!error) {
       setProfile((prev) => ({ ...(prev || {}), bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }));
-      setAllProfiles((prev) =>
-        prev.map((p) => (p.id === user.id ? { ...p, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands } : p))
-      );
+      setAllProfiles((prev) => prev.map((p) => (p.id === user.id ? { ...p, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands } : p)));
       setIsEditingProfile(false);
     }
   }
@@ -679,11 +685,12 @@ export default function App() {
     return map;
   }, [allProfiles]);
 
-  function canViewUserContent(targetUserId) {
+  function canViewUserContent(targetUserId, postAuthorMeta = null) {
     if (!targetUserId) return true;
     if (user && targetUserId === user.id) return true;
-    const targetProfile = profilesById[targetUserId];
-    if (!targetProfile?.is_private) return true;
+    const targetProfile = profilesById[targetUserId] || postAuthorMeta;
+    if (!targetProfile) return true;
+    if (!targetProfile.is_private) return true;
     return Boolean(user && myFollowingIds.includes(targetUserId));
   }
 
@@ -693,11 +700,7 @@ export default function App() {
   }, [allProfiles]);
 
   const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
-
-  const postLocations = useMemo(
-    () => Array.from(new Set(posts.map((p) => p.location?.trim()).filter(Boolean))),
-    [posts]
-  );
+  const postLocations = useMemo(() => Array.from(new Set(posts.map((p) => p.location?.trim()).filter(Boolean))), [posts]);
 
   const filteredEvents = useMemo(() => {
     const q = eventSearch.trim().toLowerCase();
@@ -728,15 +731,7 @@ export default function App() {
       if (typeof ev.lat !== 'number' || typeof ev.lng !== 'number') return;
       validBounds.push([ev.lat, ev.lng]);
       const marker = window.L.circleMarker([ev.lat, ev.lng], { radius: 6, fillColor: '#000000', color: '#ffffff', weight: 1.5, opacity: 1, fillOpacity: 1 });
-      marker.bindPopup(`
-        <div style="font-family:monospace;color:#050505;min-width:170px;">
-          <div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div>
-          <div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>
-          <div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>
-          ${ev.genre ? `<div style="font-size:9px;opacity:.65;">${ev.genre}</div>` : ''}
-          ${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}
-        </div>
-      `);
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div><div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
       marker.addTo(layer);
     });
     if (validBounds.length > 0) {
@@ -751,13 +746,11 @@ export default function App() {
     const latNum = parseFloat(newEvent.lat);
     const lngNum = parseFloat(newEvent.lng);
     if (isNaN(latNum) || isNaN(lngNum)) { alert('COORDENADAS INVÁLIDAS'); return; }
-
     const { error } = await supabase.from('events').insert([{
       title: newEvent.title.trim(), venue: newEvent.venue.trim(), city: newEvent.city.trim(),
       schedule: newEvent.schedule.trim(), genre: newEvent.genre.trim() || null,
       lat: latNum, lng: lngNum, ticket_url: newEvent.ticket_url.trim() || null,
     }]);
-
     if (error) { alert('ERROR: ' + error.message); return; }
     setNewEvent({ title: '', venue: '', city: 'Madrid', schedule: '', genre: '', lat: '40.4168', lng: '-3.7038', ticket_url: '' });
     setShowAddEvent(false);
@@ -771,8 +764,7 @@ export default function App() {
 
   const uploadTagSuggestions = useMemo(() => {
     const q = archiveTag.trim().toLowerCase();
-    if (!q) return allAvailableTags;
-    return allAvailableTags.filter((t) => t.toLowerCase().includes(q));
+    return q ? allAvailableTags.filter((tag) => tag.toLowerCase().includes(q)) : allAvailableTags;
   }, [archiveTag, allAvailableTags]);
 
   const postsById = useMemo(() => {
@@ -781,15 +773,8 @@ export default function App() {
     return map;
   }, [posts]);
 
-  const dmRecipients = useMemo(() => {
-    if (!user) return [];
-    return allProfiles.filter((p) => p.id !== user.id);
-  }, [allProfiles, user]);
-
-  const followingProfiles = useMemo(
-    () => myFollowingIds.map((id) => profilesById[id]).filter(Boolean),
-    [myFollowingIds, profilesById]
-  );
+  const dmRecipients = useMemo(() => (user ? allProfiles.filter((p) => p.id !== user.id) : []), [allProfiles, user]);
+  const followingProfiles = useMemo(() => myFollowingIds.map((id) => profilesById[id]).filter(Boolean), [myFollowingIds, profilesById]);
 
   useEffect(() => {
     if (!user) { setSelectedDmUserId(''); return; }
@@ -798,11 +783,7 @@ export default function App() {
 
   const activeDmThread = useMemo(() => {
     if (!user || !selectedDmUserId) return [];
-    return messages.filter(
-      (m) =>
-        (m.sender_id === user.id && m.receiver_id === selectedDmUserId) ||
-        (m.sender_id === selectedDmUserId && m.receiver_id === user.id)
-    );
+    return messages.filter((m) => (m.sender_id === user.id && m.receiver_id === selectedDmUserId) || (m.sender_id === selectedDmUserId && m.receiver_id === user.id));
   }, [messages, user, selectedDmUserId]);
 
   const searchQueryClean = tagSearch.trim().toLowerCase();
@@ -818,63 +799,35 @@ export default function App() {
   }, [searchQueryClean, allAvailableTags, selectedTag, selectedUsername]);
 
   const filteredPosts = useMemo(() => {
-    let basePosts = posts.filter((p) => canViewUserContent(p.user_id));
-
-    if (feedMode === 'following' && user) {
-      basePosts = basePosts.filter((p) => myFollowingIds.includes(p.user_id) && p.user_id !== user.id);
-    }
-
-    if (feedMode === 'following' && selectedFollowingUserId) {
-      basePosts = basePosts.filter((p) => p.user_id === selectedFollowingUserId);
-    }
-
-    if (mediaFilter !== 'all') {
-      basePosts = basePosts.filter((p) => (p.media_type || 'image') === mediaFilter);
-    }
-
-    if (locationFilter) {
-      basePosts = basePosts.filter((p) => p.location?.toLowerCase() === locationFilter.toLowerCase());
-    }
+    let basePosts = posts.filter((p) => canViewUserContent(p.user_id, p.profiles));
+    if (feedMode === 'following' && user) basePosts = basePosts.filter((p) => myFollowingIds.includes(p.user_id) && p.user_id !== user.id);
+    if (feedMode === 'following' && selectedFollowingUserId) basePosts = basePosts.filter((p) => p.user_id === selectedFollowingUserId);
+    if (mediaFilter !== 'all') basePosts = basePosts.filter((p) => (p.media_type || 'image') === mediaFilter);
+    if (locationFilter) basePosts = basePosts.filter((p) => p.location?.toLowerCase() === locationFilter.toLowerCase());
 
     if (selectedUsername) {
-      basePosts = basePosts.filter((p) => {
-        const uname = p.profiles?.username || profilesById[p.user_id]?.username;
-        return uname?.toLowerCase() === selectedUsername.toLowerCase();
-      });
+      basePosts = basePosts.filter((p) => (p.profiles?.username || profilesById[p.user_id]?.username)?.toLowerCase() === selectedUsername.toLowerCase());
     } else {
       const filter = (selectedTag || tagSearch).trim().toLowerCase();
       if (filter) {
         basePosts = basePosts.filter((p) => {
           const uname = p.profiles?.username || profilesById[p.user_id]?.username || '';
-          return (
-            p.archive_tag?.toLowerCase().includes(filter) ||
-            uname.toLowerCase().includes(filter.replace(/^@/, '')) ||
-            p.location?.toLowerCase().includes(filter) ||
-            p.event_tag?.toLowerCase().includes(filter)
-          );
+          return p.archive_tag?.toLowerCase().includes(filter) || uname.toLowerCase().includes(filter.replace(/^@/, '')) || p.location?.toLowerCase().includes(filter) || p.event_tag?.toLowerCase().includes(filter);
         });
       }
     }
 
     const sorted = [...basePosts];
     if (sortMode === 'popular') {
-      sorted.sort((a, b) => {
-        const diff = (respectCountByPost[b.id] || 0) - (respectCountByPost[a.id] || 0);
-        if (diff !== 0) return diff;
-        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-      });
+      sorted.sort((a, b) => (respectCountByPost[b.id] || 0) - (respectCountByPost[a.id] || 0) || new Date(b.created_at || 0) - new Date(a.created_at || 0));
     } else {
       sorted.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     }
     return sorted;
-  }, [
-    posts, feedMode, selectedFollowingUserId, mediaFilter, locationFilter,
-    selectedTag, selectedUsername, tagSearch, myFollowingIds, user, profilesById,
-    sortMode, respectCountByPost,
-  ]);
+  }, [posts, feedMode, selectedFollowingUserId, mediaFilter, locationFilter, selectedTag, selectedUsername, tagSearch, myFollowingIds, user, profilesById, sortMode, respectCountByPost]);
 
   const savedPostsList = useMemo(
-    () => posts.filter((p) => savedPostIds.includes(p.id) && canViewUserContent(p.user_id)),
+    () => posts.filter((p) => savedPostIds.includes(p.id) && canViewUserContent(p.user_id, p.profiles)),
     [posts, savedPostIds, user, profilesById, myFollowingIds]
   );
 
@@ -897,13 +850,8 @@ export default function App() {
       if (data?.user) {
         const chosenUsername = username.trim() || email.split('@')[0];
         await supabase.from('profiles').insert([{
-          id: data.user.id,
-          username: chosenUsername,
-          bio: 'ARCHIVE // SOUND',
-          now_playing: '',
-          favorite_brands: [],
-          attended_events: [],
-          is_private: false,
+          id: data.user.id, username: chosenUsername, bio: 'ARCHIVE // SOUND',
+          now_playing: '', favorite_brands: [], attended_events: [], is_private: false,
         }]);
         await fetchProfile(data.user.id);
         await fetchAllProfiles();
@@ -980,7 +928,7 @@ export default function App() {
   function renderPostCard(post, { compact = false } = {}) {
     const isRespected = respectedIds.includes(post.id);
     const isSaved = savedPostIds.includes(post.id);
-    const authorProfile = profilesById[post.user_id];
+    const authorProfile = profilesById[post.user_id] || post.profiles;
     const authorName = authorProfile?.username || 'anon';
     const postComments = comments.filter((c) => c.post_id === post.id);
     const isOwner = Boolean(user && post.user_id === user.id);
@@ -996,23 +944,10 @@ export default function App() {
             )}
             <span className="text-[11px] font-bold tracking-widest uppercase truncate">@{authorName}</span>
           </button>
-
           {authorProfile?.is_private && <Lock className="w-3 h-3 text-white/60 shrink-0" />}
-
-          {post.created_at && (
-            <span className="text-[9px] tracking-widest uppercase text-white/45 shrink-0">
-              {formatPostDate(post.created_at)}
-            </span>
-          )}
-
+          {post.created_at && <span className="text-[9px] tracking-widest uppercase text-white/45 shrink-0">{formatPostDate(post.created_at)}</span>}
           {user && post.user_id !== user.id && (
-            <button
-              type="button"
-              onClick={() => toggleFollow(post.user_id)}
-              className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition shrink-0 ${
-                myFollowingIds.includes(post.user_id) ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/30 text-white/70 hover:border-white hover:text-white'
-              }`}
-            >
+            <button type="button" onClick={() => toggleFollow(post.user_id)} className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition shrink-0 ${myFollowingIds.includes(post.user_id) ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/30 text-white/70 hover:border-white hover:text-white'}`}>
               {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
             </button>
           )}
@@ -1146,6 +1081,12 @@ export default function App() {
       </header>
 
       <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24">
+        {dbError && (
+          <div className="mb-4 border border-red-500/40 bg-red-950/30 p-3 text-[10px] uppercase tracking-wider text-red-300">
+            SUPABASE: {dbError}
+          </div>
+        )}
+
         {activeTab === 'feed' && (
           <div className="space-y-4">
             <div className="space-y-2">
@@ -1162,23 +1103,14 @@ export default function App() {
                 <div className="border border-white/20 bg-[#0a0a0a] p-2 space-y-1.5">
                   <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.2em] text-white/50">
                     <span>{t.followingList}</span>
-                    {selectedFollowingUserId && (
-                      <button type="button" onClick={() => setSelectedFollowingUserId('')} className="underline text-white">ALL</button>
-                    )}
+                    {selectedFollowingUserId && <button type="button" onClick={() => setSelectedFollowingUserId('')} className="underline text-white">ALL</button>}
                   </div>
                   {followingProfiles.length === 0 ? (
                     <div className="text-[10px] text-white/40 uppercase py-1">{t.noFollowing}</div>
                   ) : (
                     <div className="flex gap-1.5 overflow-x-auto pb-1">
                       {followingProfiles.map((fp) => (
-                        <button
-                          key={fp.id}
-                          type="button"
-                          onClick={() => setSelectedFollowingUserId(selectedFollowingUserId === fp.id ? '' : fp.id)}
-                          className={`shrink-0 inline-flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider border transition ${
-                            selectedFollowingUserId === fp.id ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/25 text-white/80 hover:border-white'
-                          }`}
-                        >
+                        <button key={fp.id} type="button" onClick={() => setSelectedFollowingUserId(selectedFollowingUserId === fp.id ? '' : fp.id)} className={`shrink-0 inline-flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider border transition ${selectedFollowingUserId === fp.id ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/25 text-white/80 hover:border-white'}`}>
                           <span>@{fp.username}</span>
                         </button>
                       ))}
@@ -1189,17 +1121,9 @@ export default function App() {
 
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="SEARCH @USER, ARCHIVE TAG..."
-                  value={selectedTag || selectedUsername ? (selectedTag || `@${selectedUsername}`) : tagSearch}
-                  onChange={(e) => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(e.target.value); }}
-                  className="w-full bg-[#0a0a0a] border border-white/25 rounded-none pl-9 pr-8 py-2 text-[11px] tracking-wider uppercase focus:outline-none focus:border-white"
-                />
+                <input type="text" placeholder="SEARCH @USER, ARCHIVE TAG..." value={selectedTag || selectedUsername ? (selectedTag || `@${selectedUsername}`) : tagSearch} onChange={(e) => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(e.target.value); }} className="w-full bg-[#0a0a0a] border border-white/25 rounded-none pl-9 pr-8 py-2 text-[11px] tracking-wider uppercase focus:outline-none focus:border-white" />
                 {(selectedTag || selectedUsername || tagSearch) && (
-                  <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>
                 )}
               </div>
 
@@ -1407,7 +1331,7 @@ export default function App() {
                   const postMatch = typeof msg.content === 'string' ? msg.content.match(/^\[POST:([^\]]+)\]$/) : null;
                   const sharedPost = postMatch ? postsById[postMatch[1]] : null;
                   if (postMatch) {
-                    if (!sharedPost || !canViewUserContent(sharedPost.user_id)) {
+                    if (!sharedPost || !canViewUserContent(sharedPost.user_id, sharedPost.profiles)) {
                       return <div key={msg.id} className={`text-[10px] uppercase tracking-widest p-2 max-w-[85%] border ${isMine ? 'ml-auto bg-[#f4f4f4]/15 border-white/30 text-white/70' : 'bg-[#050505] border-white/20 text-white/50'}`}>[PRIVATE OR DELETED ENTRY]</div>;
                     }
                     const spAuthor = profilesById[sharedPost.user_id]?.username || 'anon';
@@ -1512,24 +1436,13 @@ export default function App() {
                         <span className="text-[10px] uppercase tracking-widest text-white/70">{t.language}</span>
                         <div className="flex gap-1">
                           {['es', 'en', 'fr'].map((code) => (
-                            <button key={code} type="button" onClick={() => setLang(code)} className={`px-2.5 py-1 text-[10px] uppercase font-bold border ${lang === code ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'border-white/25 text-white/70'}`}>
-                              {code}
-                            </button>
+                            <button key={code} type="button" onClick={() => setLang(code)} className={`px-2.5 py-1 text-[10px] uppercase font-bold border ${lang === code ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'border-white/25 text-white/70'}`}>{code}</button>
                           ))}
                         </div>
                       </div>
                       <label className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/80 cursor-pointer">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Lock className="w-3 h-3" />
-                          {t.privateAccountToggle}
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={isPrivateAccount}
-                          disabled={savingPrivacy}
-                          onChange={handleTogglePrivateAccount}
-                          className="accent-white"
-                        />
+                        <span className="inline-flex items-center gap-1.5"><Lock className="w-3 h-3" />{t.privateAccountToggle}</span>
+                        <input type="checkbox" checked={isPrivateAccount} disabled={savingPrivacy} onChange={handleTogglePrivateAccount} className="accent-white" />
                       </label>
                       <label className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/80 cursor-pointer">
                         <span>{t.compactCards}</span>
