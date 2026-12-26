@@ -1,491 +1,584 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Flame, PlusSquare, MessageSquare, User, Heart, Upload, Send,
-  Tag, Lock, Sparkles, LogOut, Check, Search, X, MapPin, ExternalLink,
-  Calendar, Plus, Edit3, Music, Camera, Play, Square, Volume2, VolumeX,
-  Bookmark, ShoppingBag, Trash2, Share2, ArrowLeft, Film, Settings,
+  ArrowLeft,
+  Bookmark,
+  Calendar,
+  Camera,
+  Check,
+  Edit3,
+  ExternalLink,
+  Film,
+  Flame,
+  Heart,
+  Lock,
+  LogOut,
+  MapPin,
+  MessageSquare,
+  Music,
+  Play,
+  Plus,
+  PlusSquare,
+  Search,
+  Send,
+  Settings,
+  Share2,
+  ShoppingBag,
+  Sparkles,
+  Square,
+  Tag,
+  Trash2,
+  Upload,
+  User,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
-const LANG_STORAGE_KEY = 'nosocial_lang_v1';
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
-const UI_TEXT = {
+const DEFAULT_ARCHIVE_BRANDS = [
+  'BALENCIAGA',
+  'RICK OWENS',
+  'VETEMENTS',
+  'YOHJI YAMAMOTO',
+  'RAF SIMONS',
+  'MAISON MARGIELA',
+  'STONE ISLAND',
+  'C.P. COMPANY',
+  'HELMUT LANG',
+  'ACNE STUDIOS',
+];
+
+const RADIO_STATIONS = [
+  { name: 'NTS 1 // LONDON', url: 'https://stream-relay-geo.ntslive.net/stream' },
+  { name: 'NTS 2 // LONDON', url: 'https://stream-relay-geo.ntslive.net/stream2' },
+  { name: 'DUBLAB // LA', url: 'https://dublab.out.airtime.pro/dublab_a' },
+  { name: 'RADIO 3 // EXTERNAL', externalUrl: 'https://www.rtve.es/play/radio/radio3/' },
+];
+
+const TRANSLATIONS = {
   es: {
+    comments: 'COMENTARIOS',
+    writeComment: 'ESCRIBIR COMENTARIO...',
+    loginComment: 'INICIA SESIÓN PARA COMENTAR',
+    followingList: 'SIGUIENDO',
+    noFollowing: 'AÚN NO SIGUES A NADIE',
+    sortTop: 'TOP',
+    sortNew: 'RECIENTES',
+    mediaAll: 'TODO',
+    mediaImage: 'FOTO',
+    mediaVideo: 'VIDEO',
+    allCities: 'TODAS CIUDADES',
     loading: 'CARGANDO ARCHIVE...',
     noMatches: 'SIN RESULTADOS',
     emptyArchive: 'ARCHIVE VACÍO',
-    uploadFirst: 'SUBIR PRIMER ENTRY',
-    loginRequired: 'INICIA SESIÓN EN PERFIL',
-    selectMedia: 'SELECCIONAR IMAGEN / VÍDEO (MÁX. 50MB)',
-    publish: 'PUBLICAR',
+    uploadFirst: 'SUBIR PRIMER ARCHIVE',
+    close: 'CERRAR',
+    loginRequired: 'INICIA SESIÓN REQUERIDA',
+    selectMedia: 'SELECCIONAR FOTO O VIDEO (MAX 50MB)',
     uploading: 'SUBIENDO...',
-    comments: 'COMMENTS',
-    writeComment: 'ESCRIBIR COMMENT...',
-    loginComment: 'ENTRA PARA COMENTAR',
+    publish: 'PUBLICAR',
+    noOtherUsers: 'NO HAY OTROS USUARIOS',
+    backProfile: 'VOLVER A MI PERFIL',
     settings: 'AJUSTES',
     language: 'IDIOMA',
-    followingList: 'SIGUIENDO A',
-    noFollowing: 'AÚN NO SIGUES A NADIE',
-    mediaAll: 'TODO',
-    mediaImage: 'FOTO',
-    mediaVideo: 'VÍDEO',
-    allCities: 'TODAS LAS CIUDADES',
-    sortTop: 'TOP',
-    sortNew: 'RECIENTES',
-    backProfile: 'VOLVER A MI PERFIL',
-    logout: 'CERRAR SESIÓN',
-    saveProfile: 'GUARDAR PERFIL',
+    compactCards: 'TARJETAS DM COMPACTAS',
     saving: 'GUARDANDO...',
-    noOtherUsers: 'NO HAY OTROS USUARIOS',
+    saveProfile: 'GUARDAR PERFIL',
+    logout: 'CERRAR SESIÓN',
     sendToDm: 'ENVIAR POR DM',
-    close: 'CERRAR',
-    tabFeed: 'Feed',
-    tabMap: 'Mapa',
-    tabUpload: 'Subir',
-    tabDms: 'DMs',
-    tabProfile: 'Perfil',
-    compactCards: 'TARJETAS COMPACTAS EN DMs',
-    autoMuteRadio: 'SILENCIAR RADIO AL INICIAR',
+    privateAccountTitle: 'CUENTA PRIVADA // SOLO FOLLOWERS',
+    privateAccountDesc: 'SIGUE ESTA CUENTA PARA VER SU ARCHIVE.',
+    privateAccountToggle: 'CUENTA PRIVADA (SOLO FOLLOWERS)',
+    tabFeed: 'FEED',
+    tabMap: 'MAPA',
+    tabUpload: 'SUBIR',
+    tabDms: 'DMS',
+    tabProfile: 'PERFIL',
   },
   en: {
-    loading: 'LOADING ARCHIVE...',
-    noMatches: 'NO MATCHING ENTRIES',
-    emptyArchive: 'ARCHIVE EMPTY',
-    uploadFirst: 'UPLOAD FIRST ENTRY',
-    loginRequired: 'LOGIN REQUIRED IN PROFILE',
-    selectMedia: 'SELECT IMAGE / VIDEO (MAX 50MB)',
-    publish: 'PUBLISH',
-    uploading: 'UPLOADING...',
     comments: 'COMMENTS',
-    writeComment: 'WRITE COMMENT...',
-    loginComment: 'LOGIN TO COMMENT',
-    settings: 'SETTINGS',
-    language: 'LANGUAGE',
+    writeComment: 'WRITE A COMMENT...',
+    loginComment: 'LOG IN TO COMMENT',
     followingList: 'FOLLOWING',
     noFollowing: 'NOT FOLLOWING ANYONE YET',
-    mediaAll: 'ALL',
-    mediaImage: 'IMAGE',
-    mediaVideo: 'VIDEO',
-    allCities: 'ALL CITIES',
     sortTop: 'TOP',
     sortNew: 'NEWEST',
-    backProfile: 'BACK TO MY PROFILE',
-    logout: 'LOGOUT',
-    saveProfile: 'SAVE PROFILE',
-    saving: 'SAVING...',
-    noOtherUsers: 'NO OTHER USERS YET',
-    sendToDm: 'SEND TO DM',
+    mediaAll: 'ALL',
+    mediaImage: 'PHOTO',
+    mediaVideo: 'VIDEO',
+    allCities: 'ALL CITIES',
+    loading: 'LOADING ARCHIVE...',
+    noMatches: 'NO MATCHES',
+    emptyArchive: 'EMPTY ARCHIVE',
+    uploadFirst: 'UPLOAD FIRST ARCHIVE',
     close: 'CLOSE',
-    tabFeed: 'Feed',
-    tabMap: 'Map',
-    tabUpload: 'Upload',
-    tabDms: 'DMs',
-    tabProfile: 'Profile',
-    compactCards: 'COMPACT CARDS IN DMs',
-    autoMuteRadio: 'MUTE RADIO ON START',
+    loginRequired: 'LOGIN REQUIRED',
+    selectMedia: 'SELECT PHOTO OR VIDEO (MAX 50MB)',
+    uploading: 'UPLOADING...',
+    publish: 'PUBLISH',
+    noOtherUsers: 'NO OTHER USERS',
+    backProfile: 'BACK TO MY PROFILE',
+    settings: 'SETTINGS',
+    language: 'LANGUAGE',
+    compactCards: 'COMPACT DM CARDS',
+    saving: 'SAVING...',
+    saveProfile: 'SAVE PROFILE',
+    logout: 'LOG OUT',
+    sendToDm: 'SEND VIA DM',
+    privateAccountTitle: 'PRIVATE ACCOUNT // FOLLOWERS ONLY',
+    privateAccountDesc: 'FOLLOW THIS ACCOUNT TO VIEW ITS ARCHIVE.',
+    privateAccountToggle: 'PRIVATE ACCOUNT (FOLLOWERS ONLY)',
+    tabFeed: 'FEED',
+    tabMap: 'MAP',
+    tabUpload: 'UPLOAD',
+    tabDms: 'DMS',
+    tabProfile: 'PROFILE',
   },
   fr: {
+    comments: 'COMMENTAIRES',
+    writeComment: 'ÉCRIRE UN COMMENTAIRE...',
+    loginComment: 'CONNECTEZ-VOUS POUR COMMENTER',
+    followingList: 'ABONNEMENTS',
+    noFollowing: 'AUCUN ABONNEMENT',
+    sortTop: 'TOP',
+    sortNew: 'RÉCENTS',
+    mediaAll: 'TOUT',
+    mediaImage: 'PHOTO',
+    mediaVideo: 'VIDÉO',
+    allCities: 'TOUTES VILLES',
     loading: 'CHARGEMENT ARCHIVE...',
     noMatches: 'AUCUN RÉSULTAT',
     emptyArchive: 'ARCHIVE VIDE',
-    uploadFirst: 'PUBLIER LE PREMIER ENTRY',
-    loginRequired: 'CONNEXION REQUISE DANS PROFIL',
-    selectMedia: 'CHOISIR IMAGE / VIDÉO (MAX 50MB)',
-    publish: 'PUBLIER',
+    uploadFirst: 'PUBLIER LA PREMIÈRE ARCHIVE',
+    close: 'FERMER',
+    loginRequired: 'CONNEXION REQUISE',
+    selectMedia: 'CHOISIR PHOTO OU VIDÉO (MAX 50MO)',
     uploading: 'ENVOI...',
-    comments: 'COMMENTS',
-    writeComment: 'ÉCRIRE UN COMMENT...',
-    loginComment: 'CONNECTEZ-VOUS',
+    publish: 'PUBLIER',
+    noOtherUsers: 'AUCUN AUTRE UTILISATEUR',
+    backProfile: 'RETOUR À MON PROFIL',
     settings: 'PARAMÈTRES',
     language: 'LANGUE',
-    followingList: 'ABONNEMENTS',
-    noFollowing: 'AUCUN ABONNEMENT',
-    mediaAll: 'TOUT',
-    mediaImage: 'IMAGE',
-    mediaVideo: 'VIDÉO',
-    allCities: 'TOUTES LES VILLES',
-    sortTop: 'TOP',
-    sortNew: 'RÉCENTS',
-    backProfile: 'RETOUR MON PROFIL',
-    logout: 'DÉCONNEXION',
-    saveProfile: 'ENREGISTRER PROFIL',
+    compactCards: 'CARTES DM COMPACTES',
     saving: 'ENREGISTREMENT...',
-    noOtherUsers: 'AUCUN AUTRE UTILISATEUR',
+    saveProfile: 'ENREGISTRER LE PROFIL',
+    logout: 'DÉCONNEXION',
     sendToDm: 'ENVOYER EN DM',
-    close: 'FERMER',
-    tabFeed: 'Feed',
-    tabMap: 'Carte',
-    tabUpload: 'Publier',
-    tabDms: 'DMs',
-    tabProfile: 'Profil',
-    compactCards: 'CARTES COMPACTES EN DMs',
-    autoMuteRadio: 'COUPER RADIO AU DÉMARRAGE',
+    privateAccountTitle: 'COMPTE PRIVÉ // ABONNÉS',
+    privateAccountDesc: 'SUIVEZ CE COMPTE POUR VOIR SES ARCHIVES.',
+    privateAccountToggle: 'COMPTE PRIVÉ (ABONNÉS)',
+    tabFeed: 'FEED',
+    tabMap: 'CARTE',
+    tabUpload: 'PUBLIER',
+    tabDms: 'DMS',
+    tabProfile: 'PROFIL',
   },
 };
 
-const RADIO_STATIONS = [
-  { id: 'nts-dark', name: 'NTS // DARK & ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
-  { id: 'nts-main', name: 'NTS // EXP & SYNTH', url: 'https://stream-relay-geo.ntslive.net/stream' },
-  { id: 'soma-drone', name: 'SOMA // DRONE & AMBIENT', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
-  { id: 'soma-dark', name: 'SOMA // DARK ELECTRO', url: 'https://ice1.somafm.com/cliqhop-128-mp3' },
-  {
-    id: 'es-under',
-    name: 'ES // HIPHOP · REGGAETON · TRAP UNDER',
-    url: 'https://zonarap.es/',
-    externalUrl: 'https://zonarap.es/',
-  },
-];
-
-const BRAND_LINKS = {
-  'Rick Owens': 'https://www.rickowens.eu',
-  'Rick Owens DRKSHDW': 'https://www.rickowens.eu',
-  'Maison Margiela': 'https://www.maisonmargiela.com',
-  'MM6 Maison Margiela': 'https://www.maisonmargiela.com',
-  'Enfants Riches Déprimés': 'https://enfantsrichesdeprimes.com',
-  'Boris Bidjan Saberi': 'https://borisbidjansaberi.com',
-  'Guidi': 'https://guidi.it',
-  'Ann Demeulemeester': 'https://anndemeulemeester.com',
-  'Yohji Yamamoto': 'https://theshopyohjiyamamoto.com',
-  'Number (N)ine': 'https://www.grailed.com/designers/number-n-ine',
-  'Undercover': 'https://undercoverism.com',
-  'Comme des Garçons': 'https://www.comme-des-garcons.com',
-  'Kapital': 'https://www.kapital-webshop.jp',
-  'Visvim': 'https://shop.visvim.com',
-  'Hysteric Glamour': 'https://store.hystericglamour.jp',
-  'Neighborhood': 'https://www.neighborhood.jp',
-  'WTAPS': 'https://www.wtaps.com',
-  'BAPE': 'https://eu.bape.com',
-  'Cav Empt': 'https://www.cavempt.com',
-  'Kiko Kostadinov': 'https://kikokostadinov.com',
-  'Jean Paul Gaultier': 'https://fashion.jeanpaulgaultier.com',
-  'Balenciaga': 'https://www.balenciaga.com',
-  'Vetements': 'https://vetements.com',
-  'Raf Simons': 'https://www.grailed.com/designers/raf-simons',
-  'Helmut Lang': 'https://www.helmutlang.com',
-  'Prada': 'https://www.prada.com',
-  'Miu Miu': 'https://www.miumiu.com',
-  'Saint Laurent': 'https://www.ysl.com',
-  'Celine': 'https://www.celine.com',
-  'Dior': 'https://www.dior.com',
-  'Acne Studios': 'https://www.acnestudios.com',
-  'Dries Van Noten': 'https://www.driesvannoten.com',
-  'Vivienne Westwood': 'https://www.viviennewestwood.com',
-  'Martine Rose': 'https://martine-rose.com',
-  'Y/Project': 'https://www.yproject.fr',
-  'Diesel': 'https://es.diesel.com',
-  'Our Legacy': 'https://www.ourlegacy.com',
-  'Dsquared2': 'https://www.dsquared2.com',
-  'True Religion': 'https://www.truereligion.com',
-  'Chrome Hearts': 'https://www.chromehearts.com',
-  'Gallery Dept.': 'https://gallerydept.com',
-  'Carhartt WIP': 'https://www.carhartt-wip.com',
-  'Supreme': 'https://shop.supreme.com',
-  'Palace': 'https://shop-eu.palaceskateboards.com',
-  'Stüssy': 'https://eu.stussy.com',
-  'Corteiz': 'https://www.crtz.xyz',
-  'Timberland': 'https://www.timberland.es',
-  'Harley-Davidson': 'https://www.harley-davidson.com',
-  'New Rock': 'https://www.newrock.com',
-  'Dr. Martens': 'https://www.drmartens.com',
-  'Salomon': 'https://www.salomon.com',
-  'Nike': 'https://www.nike.com/es',
-  'Adidas': 'https://www.adidas.es',
-  "Arc'teryx": 'https://arcteryx.com',
-  'Stone Island': 'https://www.stoneisland.com',
-  'C.P. Company': 'https://www.cpcompany.com',
-  'Oakley': 'https://www.oakley.com',
-  'Gentle Monster': 'https://www.gentlemonster.com',
-  'Zara': 'https://www.zara.com/es',
-};
-
-function getBrandShopUrl(brandName) {
-  if (!brandName) return null;
-  if (BRAND_LINKS[brandName]) return BRAND_LINKS[brandName];
-  return `https://www.grailed.com/shop?query=${encodeURIComponent(brandName)}`;
+function getBrandShopUrl(brand) {
+  return `https://www.grailed.com/shop?query=${encodeURIComponent(brand)}`;
 }
 
-const DEFAULT_ARCHIVE_BRANDS = [
-  'Rick Owens', 'Rick Owens DRKSHDW', 'Maison Margiela', 'MM6 Maison Margiela',
-  'Enfants Riches Déprimés', 'Boris Bidjan Saberi', 'Carol Christian Poell',
-  'Guidi', 'Ann Demeulemeester', 'Yohji Yamamoto', "Y's", 'Julius',
-  'The Viridi-anne', 'Damir Doma', 'Thom Krom', 'Leon Emanuel Blanck',
-  'Paul Harnden', 'Elena Dawson', 'Label Under Construction', 'm.a+', 'Layer-0',
-  'Ziggy Chen', 'Uma Wang', 'Isaac Sellam', 'Number (N)ine', 'Undercover',
-  'Comme des Garçons', 'Junya Watanabe', 'Issey Miyake', 'Kapital', 'Visvim',
-  'Hysteric Glamour', 'Neighborhood', 'WTAPS', 'BAPE', 'Mastermind Japan',
-  'Sacai', 'Kolor', 'Needles', 'Engineered Garments', 'Cav Empt', 'Wacko Maria',
-  'Doublet', 'Kiko Kostadinov', 'Miharo Yasuhiro', 'Tornado Mart',
-  'L.G.B. (Le Grande Bleu)', 'If Six Was Nine', 'Roen', 'Share Spirit', 'KMRii',
-  '14th Addiction', 'Beauty:Beast', '20471120', 'Jean Paul Gaultier', 'Final Home',
-  'Balenciaga', 'Vetements', 'Raf Simons', 'Helmut Lang', 'Prada', 'Miu Miu',
-  'Saint Laurent', 'Celine', 'Dior', 'Dior Homme', 'Givenchy', 'Gucci', 'Fendi',
-  'Louis Vuitton', 'Bottega Veneta', 'Loewe', 'Acne Studios', 'Jil Sander',
-  'Dries Van Noten', 'Alexander McQueen', 'Vivienne Westwood', 'Burberry',
-  'Versace', 'Dolce & Gabbana', 'Roberto Cavalli', 'Mugler', 'Jacquemus',
-  'Martine Rose', 'Wales Bonner', 'Mowalola', 'Y/Project', 'Marine Serre',
-  'Diesel', 'Our Legacy', 'Lemaire', 'Marni', 'Thom Browne', 'Kenzo', 'Lanvin',
-  'Off-White', 'Alyx (1017 ALYX 9SM)', 'A-COLD-WALL*', 'Craig Green', 'Namacheko',
-  'Ottolinger', 'Vaquera', 'Hood By Air', 'Fear of God', 'Essentials', 'Yeezy',
-  'Yeezy Gap', 'Project G/R', 'Thug Club', 'Prototypes', 'No/Faith Studios',
-  'Dsquared2', 'True Religion', "Robin's Jean", 'Rock Revival', 'Evisu',
-  'B.B. Simon', 'Affliction', 'Ed Hardy', 'Von Dutch', 'Juicy Couture',
-  'Chrome Hearts', 'Gallery Dept.', 'Amiri', 'RTA', 'Purple Brand', 'Ksubi',
-  "Levi's", 'Wrangler', 'Lee', 'Carhartt', 'Carhartt WIP', 'Dickies', 'Supreme',
-  'Palace', 'Stüssy', 'Golf Wang', 'Hellstar', 'Sp5der', 'Syna World', 'Corteiz',
-  'Trapstar', 'Broken Planet', 'Denim Tears', 'Cactus Jack', 'Vlone', 'Revenge',
-  'Brain Dead', 'Pleasures', 'FTP', 'Dime', 'Polar Skate Co.', 'Fucking Awesome',
-  'Kith', 'Aime Leon Dore', 'Noah', 'Awake NY', 'Jaded London', 'Derschutze',
-  'Timberland', 'Harley-Davidson', 'New Rock', 'Demonia', 'Dr. Martens',
-  'Solovair', 'Rombaut', 'Buffalo', 'Moon Boot', 'UGG', 'Salomon', 'ROA', 'Hoka',
-  'Nike', 'Nike ACG', 'Jordan', 'Adidas', 'Adidas Y-3', 'New Balance', 'Asics',
-  'Puma', 'Reebok', 'Converse', 'Vans', 'On Running', 'Camperlab', 'Birkenstock',
-  'Crocs', 'Suicoke', "Arc'teryx", 'Stone Island', 'C.P. Company', 'Acronym',
-  'Enfin Levé', 'Post Archive Faction (PAF)', 'XLIM', 'San San Gear', 'Hyein Seo',
-  'The North Face', 'Patagonia', 'Goldwin', 'And Wander', 'Snow Peak', 'Moncler',
-  'Canada Goose', 'Helly Hansen', 'Barbour', 'Alpha Industries', 'Schott NYC',
-  'Oakley', 'Gentle Monster', 'Kuboraum', 'Jacques Marie Mage', 'Cartier',
-  "Goro's", 'Werkstatt:München', 'Parts of Four', 'TwoJeys', 'Vitaly', 'Ambush',
-  'Porter Yoshida', 'Rimowa', 'Goyard', 'Hermès', 'Chanel', 'New Era',
-  'Zara', 'COS', 'Uniqlo', 'H&M', 'Bershka', 'Vintage', 'Archive', 'Custom',
-];
-
 export default function App() {
-  const [activeTab, setActiveTab] = useState('feed');
-  const [posts, setPosts] = useState([]);
-  const [allRespects, setAllRespects] = useState([]);
-  const [allProfiles, setAllProfiles] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [lang, setLang] = useState('es');
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.es;
+
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [totalMembers, setTotalMembers] = useState(0);
-
-  // Ajustes locales (idioma + preferencias)
-  const [lang, setLang] = useState(() => {
-    try {
-      const saved = localStorage.getItem(LANG_STORAGE_KEY);
-      return saved && UI_TEXT[saved] ? saved : 'es';
-    } catch {
-      return 'es';
-    }
-  });
-  const [compactDmCards, setCompactDmCards] = useState(false);
-  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
-
-  const t = UI_TEXT[lang] || UI_TEXT.es;
-
-  useEffect(() => {
-    try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {}
-  }, [lang]);
-
-  // Perfil de otro usuario & modal de post completo
+  const [allProfiles, setAllProfiles] = useState([]);
   const [viewingProfileId, setViewingProfileId] = useState(null);
-  const [selectedPostModal, setSelectedPostModal] = useState(null);
-  const [sharePostTarget, setSharePostTarget] = useState(null);
+  const [profileSubTab, setProfileSubTab] = useState('posts');
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
+  const [compactDmCards, setCompactDmCards] = useState(false);
 
-  // Comentarios & respects de comentarios
+  const [isPrivateAccount, setIsPrivateAccount] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+
+  const [editBio, setEditBio] = useState('');
+  const [editSong, setEditSong] = useState('');
+  const [editBrands, setEditBrands] = useState(['', '', '']);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [songResults, setSongResults] = useState([]);
+  const [searchingSong, setSearchingSong] = useState(false);
+  const [showSongDropdown, setShowSongDropdown] = useState(false);
+
+  const [activeTab, setActiveTab] = useState('feed');
+  const [loading, setLoading] = useState(true);
+
+  const [posts, setPosts] = useState([]);
+  const [feedMode, setFeedMode] = useState('all');
+  const [selectedFollowingUserId, setSelectedFollowingUserId] = useState('');
+  const [mediaFilter, setMediaFilter] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('');
+  const [sortMode, setSortMode] = useState('popular');
+  const [tagSearch, setTagSearch] = useState('');
+  const [selectedTag, setSelectedTag] = useState('');
+  const [selectedUsername, setSelectedUsername] = useState('');
+
+  const [allRespects, setAllRespects] = useState([]);
+  const [respectedIds, setRespectedIds] = useState([]);
+  const [savedPostIds, setSavedPostIds] = useState([]);
   const [comments, setComments] = useState([]);
   const [commentRespects, setCommentRespects] = useState([]);
   const [newCommentText, setNewCommentText] = useState('');
+  const [follows, setFollows] = useState([]);
 
-  // Radio Underground
+  const [messages, setMessages] = useState([]);
+  const [selectedDmUserId, setSelectedDmUserId] = useState('');
+  const [newMessage, setNewMessage] = useState('');
+  const [sharePostTarget, setSharePostTarget] = useState(null);
+  const [selectedPostModal, setSelectedPostModal] = useState(null);
+
+  const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [caption, setCaption] = useState('');
+  const [archiveTag, setArchiveTag] = useState('');
+  const [postLocation, setPostLocation] = useState('');
+  const [eventTag, setEventTag] = useState('');
+  const [showTagSuggestions, setShowTagSuggestions] = useState(false);
+  const [showEventSuggestions, setShowEventSuggestions] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const [events, setEvents] = useState([]);
+  const [selectedCity, setSelectedCity] = useState('Todas');
+  const [eventSearch, setEventSearch] = useState('');
+  const [showAddEvent, setShowAddEvent] = useState(false);
+  const [newEvent, setNewEvent] = useState({
+    title: '',
+    venue: '',
+    city: 'Madrid',
+    schedule: '',
+    genre: '',
+    lat: '40.4168',
+    lng: '-3.7038',
+    ticket_url: '',
+  });
+
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
+  const [authError, setAuthError] = useState('');
+
   const audioRef = useRef(null);
   const [stationIndex, setStationIndex] = useState(0);
   const [isRadioPlaying, setIsRadioPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [radioError, setRadioError] = useState(false);
 
-  // Perfil + edición + canción + pestaña Posts/Saved
-  const [profileSubTab, setProfileSubTab] = useState('posts');
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [editBio, setEditBio] = useState('');
-  const [editSong, setEditSong] = useState('');
-  const [songResults, setSongResults] = useState([]);
-  const [searchingSong, setSearchingSong] = useState(false);
-  const [showSongDropdown, setShowSongDropdown] = useState(false);
-  const [editBrands, setEditBrands] = useState(['', '', '']);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-
-  // Buscador y filtros del feed
-  const [selectedTag, setSelectedTag] = useState('');
-  const [selectedUsername, setSelectedUsername] = useState('');
-  const [selectedFollowingUserId, setSelectedFollowingUserId] = useState('');
-  const [tagSearch, setTagSearch] = useState('');
-  const [sortMode, setSortMode] = useState('popular'); // 'popular' | 'new'
-  const [mediaFilter, setMediaFilter] = useState('all'); // 'all' | 'image' | 'video'
-  const [locationFilter, setLocationFilter] = useState('');
-
-  // Eventos / Mapa
-  const [events, setEvents] = useState([]);
-  const [selectedCity, setSelectedCity] = useState('Todas');
-  const [eventSearch, setEventSearch] = useState('');
-  const [showAddEvent, setShowAddEvent] = useState(false);
-  const [newEvent, setNewEvent] = useState({
-    title: '', venue: '', city: 'Madrid', schedule: '',
-    genre: '', lat: '40.4168', lng: '-3.7038', ticket_url: '',
-  });
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);
 
-  // Auth
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [username, setUsername] = useState('');
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [authError, setAuthError] = useState('');
-
-  // Nuevo post + preview de media
-  const [file, setFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [caption, setCaption] = useState('');
-  const [archiveTag, setArchiveTag] = useState('');
-  const [showTagSuggestions, setShowTagSuggestions] = useState(false);
-  const [postLocation, setPostLocation] = useState('');
-  const [eventTag, setEventTag] = useState('');
-  const [showEventSuggestions, setShowEventSuggestions] = useState(false);
-  const [uploading, setUploading] = useState(false);
-
-  // DMs, Likes, Guardados y Follows
-  const [messages, setMessages] = useState([]);
-  const [selectedDmUserId, setSelectedDmUserId] = useState('');
-  const [newMessage, setNewMessage] = useState('');
-  const [respectedIds, setRespectedIds] = useState([]);
-  const [savedPostIds, setSavedPostIds] = useState([]);
-  const [followsData, setFollowsData] = useState([]);
-  const [feedMode, setFeedMode] = useState('all');
-
-  const currentStation = RADIO_STATIONS[stationIndex];
+  const currentStation = RADIO_STATIONS[stationIndex] || RADIO_STATIONS[0];
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      const currentUser = session?.user ?? null;
-      setUser(currentUser);
-      if (currentUser) {
-        fetchProfile(currentUser.id);
-        fetchSavedPosts(currentUser.id);
-        fetchMyRespects(currentUser.id);
-      }
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const currentUser = session?.user ?? null;
-      setUser(currentUser);
-      if (currentUser) {
-        fetchProfile(currentUser.id);
-        fetchSavedPosts(currentUser.id);
-        fetchMyRespects(currentUser.id);
-      } else {
-        setProfile(null);
-        setSavedPostIds([]);
-        setRespectedIds([]);
-      }
-    });
-    fetchPosts(); fetchAllRespects(); fetchMessages(); fetchEvents(); fetchAllProfiles(); fetchFollows(); fetchComments(); fetchCommentRespects();
-    return () => listener?.subscription?.unsubscribe();
-  }, []);
+    if (!profile) return;
+    setEditBio(profile.bio || '');
+    setEditSong(profile.now_playing || '');
+    const favs = Array.isArray(profile.favorite_brands) ? profile.favorite_brands : [];
+    setEditBrands([favs[0] || '', favs[1] || '', favs[2] || '']);
+    if (typeof profile.is_private === 'boolean') {
+      setIsPrivateAccount(profile.is_private);
+    }
+  }, [profile]);
 
   useEffect(() => {
-    if (!file) { setPreviewUrl(''); return; }
+    if (!file) {
+      setPreviewUrl('');
+      return;
+    }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  async function fetchAllRespects() {
-    try {
-      const { data } = await supabase.from('respects').select('post_id, user_id');
-      if (data) setAllRespects(data);
-    } catch (err) { console.error(err); }
+  useEffect(() => {
+    const q = editSong.trim();
+    if (!isEditingProfile || q.length < 2) {
+      setSongResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearchingSong(true);
+      try {
+        const res = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=6`
+        );
+        const data = await res.json();
+        setSongResults(Array.isArray(data?.results) ? data.results : []);
+      } catch {
+        setSongResults([]);
+      } finally {
+        setSearchingSong(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [editSong, isEditingProfile]);
+
+  async function fetchProfile(userId) {
+    const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    if (data) setProfile(data);
   }
 
-  async function fetchMyRespects(userId) {
-    try {
-      const { data } = await supabase.from('respects').select('post_id').eq('user_id', userId);
-      if (data) setRespectedIds(data.map((r) => r.post_id));
-    } catch (err) { console.error(err); }
+  async function fetchAllProfiles() {
+    const { data } = await supabase.from('profiles').select('*');
+    if (data) setAllProfiles(data);
   }
 
-  const respectCountByPost = useMemo(() => {
-    const map = {};
-    allRespects.forEach((r) => { map[r.post_id] = (map[r.post_id] || 0) + 1; });
-    return map;
-  }, [allRespects]);
+  async function fetchPosts() {
+    const { data } = await supabase
+      .from('posts')
+      .select('*, profiles(username, avatar_url, is_private)')
+      .order('created_at', { ascending: false });
+    if (data) setPosts(data);
+  }
+
+  async function fetchEvents() {
+    const { data } = await supabase.from('events').select('*').order('created_at', { ascending: false });
+    if (data) setEvents(data);
+  }
+
+  async function fetchRespects(currentUserId) {
+    const { data } = await supabase.from('respects').select('*');
+    if (data) {
+      setAllRespects(data);
+      if (currentUserId) {
+        setRespectedIds(data.filter((r) => r.user_id === currentUserId).map((r) => r.post_id));
+      }
+    }
+  }
+
+  async function fetchSavedPosts(currentUserId) {
+    if (!currentUserId) { setSavedPostIds([]); return; }
+    const { data } = await supabase.from('saved_posts').select('post_id').eq('user_id', currentUserId);
+    if (data) setSavedPostIds(data.map((s) => s.post_id));
+  }
+
+  async function fetchComments() {
+    const { data } = await supabase.from('comments').select('*').order('created_at', { ascending: true });
+    if (data) setComments(data);
+  }
+
+  async function fetchCommentRespects() {
+    const { data } = await supabase.from('comment_respects').select('*');
+    if (data) setCommentRespects(data);
+  }
+
+  async function fetchFollows() {
+    const { data } = await supabase.from('follows').select('*');
+    if (data) setFollows(data);
+  }
+
+  async function fetchMessages(currentUserId = user?.id) {
+    if (!currentUserId) { setMessages([]); return; }
+    const { data } = await supabase
+      .from('messages')
+      .select('*')
+      .or(`sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`)
+      .order('created_at', { ascending: true });
+    if (data) setMessages(data);
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    async function init() {
+      setLoading(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      const currentUser = session?.user || null;
+      if (!mounted) return;
+      setUser(currentUser);
+      await Promise.all([
+        fetchAllProfiles(),
+        fetchPosts(),
+        fetchEvents(),
+        fetchRespects(currentUser?.id),
+        fetchSavedPosts(currentUser?.id),
+        fetchComments(),
+        fetchCommentRespects(),
+        fetchFollows(),
+        fetchMessages(currentUser?.id),
+      ]);
+      if (currentUser) await fetchProfile(currentUser.id);
+      if (mounted) setLoading(false);
+    }
+    init();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const currentUser = session?.user || null;
+      setUser(currentUser);
+      if (currentUser) {
+        await Promise.all([
+          fetchProfile(currentUser.id),
+          fetchRespects(currentUser.id),
+          fetchSavedPosts(currentUser.id),
+          fetchMessages(currentUser.id),
+        ]);
+      } else {
+        setProfile(null);
+        setRespectedIds([]);
+        setSavedPostIds([]);
+        setMessages([]);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   function toggleRadio() {
+    if (currentStation.externalUrl) {
+      window.open(currentStation.externalUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const audio = audioRef.current;
     if (!audio) return;
     setRadioError(false);
-    if (isRadioPlaying) { audio.pause(); setIsRadioPlaying(false); return; }
-    if (currentStation.externalUrl) { window.open(currentStation.externalUrl, '_blank', 'noopener,noreferrer'); return; }
-    audio.src = currentStation.url;
-    audio.muted = isMuted;
-    audio.play().then(() => setIsRadioPlaying(true)).catch(() => { setRadioError(true); setIsRadioPlaying(false); });
+    if (isRadioPlaying) {
+      audio.pause();
+      setIsRadioPlaying(false);
+    } else {
+      audio.src = currentStation.url;
+      audio.muted = isMuted;
+      audio.play().then(() => setIsRadioPlaying(true)).catch(() => setRadioError(true));
+    }
   }
 
   function nextStation() {
     const nextIdx = (stationIndex + 1) % RADIO_STATIONS.length;
-    const nextSt = RADIO_STATIONS[nextIdx];
     setStationIndex(nextIdx);
     setRadioError(false);
-    if (audioRef.current && isRadioPlaying) {
-      if (nextSt.externalUrl) { audioRef.current.pause(); setIsRadioPlaying(false); }
-      else { audioRef.current.src = nextSt.url; audioRef.current.play().catch(() => setRadioError(true)); }
+    const nextSt = RADIO_STATIONS[nextIdx];
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (nextSt.externalUrl) {
+      audio.pause();
+      setIsRadioPlaying(false);
+      return;
+    }
+    if (isRadioPlaying) {
+      audio.src = nextSt.url;
+      audio.play().catch(() => setRadioError(true));
     }
   }
 
   function toggleMute() {
-    const next = !isMuted;
-    setIsMuted(next);
-    if (audioRef.current) audioRef.current.muted = next;
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (audioRef.current) audioRef.current.muted = nextMuted;
   }
 
-  useEffect(() => {
-    if (!isEditingProfile || !editSong.trim() || editSong.trim().length < 2) { setSongResults([]); return; }
-    const timer = setTimeout(async () => {
-      setSearchingSong(true);
-      try {
-        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(editSong)}&entity=song&limit=6`);
-        const data = await res.json();
-        setSongResults(data.results || []);
-      } catch (err) { console.error(err); } finally { setSearchingSong(false); }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [editSong, isEditingProfile]);
-
-  async function fetchAllProfiles() {
-    try {
-      const { data } = await supabase.from('profiles').select('id, username, avatar_url, member_number, bio, now_playing, favorite_brands, attended_events');
-      if (data) setAllProfiles(data);
-    } catch (err) { console.error(err); }
+  function formatPostDate(createdAt) {
+    if (!createdAt) return '';
+    const d = new Date(createdAt);
+    if (Number.isNaN(d.getTime())) return '';
+    const locale = lang === 'en' ? 'en-GB' : lang === 'fr' ? 'fr-FR' : 'es-ES';
+    return d.toLocaleDateString(locale, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).toUpperCase();
   }
 
-  async function fetchComments() {
-    try {
-      const { data } = await supabase.from('comments').select('*').order('created_at', { ascending: true });
-      if (data) setComments(data);
-    } catch (err) { console.error(err); }
+  const myFollowingIds = useMemo(
+    () => (user ? follows.filter((f) => f.follower_id === user.id).map((f) => f.following_id) : []),
+    [follows, user]
+  );
+
+  function getFollowerCount(profileId) {
+    return follows.filter((f) => f.following_id === profileId).length;
   }
 
-  async function fetchCommentRespects() {
+  function getFollowingCount(profileId) {
+    return follows.filter((f) => f.follower_id === profileId).length;
+  }
+
+  function openUserProfile(targetUserId) {
+    setSelectedPostModal(null);
+    setViewingProfileId(targetUserId === user?.id ? null : targetUserId);
+    setProfileSubTab('posts');
+    setIsEditingProfile(false);
+    setShowSettingsPanel(false);
+    setActiveTab('profile');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function toggleFollow(targetUserId) {
+    if (!user || targetUserId === user.id) return;
+    const exists = myFollowingIds.includes(targetUserId);
+    if (exists) {
+      setFollows((prev) => prev.filter((f) => !(f.follower_id === user.id && f.following_id === targetUserId)));
+      await supabase.from('follows').delete().match({ follower_id: user.id, following_id: targetUserId });
+    } else {
+      setFollows((prev) => [...prev, { follower_id: user.id, following_id: targetUserId }]);
+      await supabase.from('follows').insert([{ follower_id: user.id, following_id: targetUserId }]);
+    }
+  }
+
+  async function handleTogglePrivateAccount() {
+    if (!user) { setActiveTab('profile'); return; }
+    const nextValue = !isPrivateAccount;
+    setSavingPrivacy(true);
+    setIsPrivateAccount(nextValue);
     try {
-      const { data } = await supabase.from('comment_respects').select('comment_id, user_id');
-      if (data) setCommentRespects(data);
-    } catch (err) { console.error(err); }
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_private: nextValue })
+        .eq('id', user.id);
+      if (error) throw error;
+      setProfile((prev) => (prev ? { ...prev, is_private: nextValue } : prev));
+      setAllProfiles((prev) =>
+        prev.map((p) => (p.id === user.id ? { ...p, is_private: nextValue } : p))
+      );
+    } catch (err) {
+      setIsPrivateAccount(!nextValue);
+      alert('PRIVACY ERROR: ' + err.message);
+    } finally {
+      setSavingPrivacy(false);
+    }
+  }
+
+  async function toggleSavePost(postId) {
+    if (!user) { setActiveTab('profile'); return; }
+    const exists = savedPostIds.includes(postId);
+    if (exists) {
+      setSavedPostIds((prev) => prev.filter((id) => id !== postId));
+      await supabase.from('saved_posts').delete().match({ user_id: user.id, post_id: postId });
+    } else {
+      setSavedPostIds((prev) => [...prev, postId]);
+      await supabase.from('saved_posts').insert([{ user_id: user.id, post_id: postId }]);
+    }
+  }
+
+  async function handleDeletePost(postId) {
+    if (!user) return;
+    await supabase.from('posts').delete().match({ id: postId, user_id: user.id });
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    if (selectedPostModal?.id === postId) setSelectedPostModal(null);
   }
 
   async function handleAddComment(e, postId) {
     e.preventDefault();
-    if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
-    if (!newCommentText.trim()) return;
-    const { error } = await supabase.from('comments').insert([{ post_id: postId, user_id: user.id, content: newCommentText.trim() }]);
-    if (error) { alert('COMMENT ERROR: ' + error.message); return; }
-    setNewCommentText('');
-    await fetchComments();
+    if (!user || !newCommentText.trim()) return;
+    const { data, error } = await supabase
+      .from('comments')
+      .insert([{ post_id: postId, user_id: user.id, content: newCommentText.trim() }])
+      .select()
+      .single();
+    if (!error && data) {
+      setComments((prev) => [...prev, data]);
+      setNewCommentText('');
+    }
   }
 
   async function toggleCommentRespect(commentId) {
-    if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
+    if (!user) { setActiveTab('profile'); return; }
     const exists = commentRespects.some((r) => r.comment_id === commentId && r.user_id === user.id);
     if (exists) {
       setCommentRespects((prev) => prev.filter((r) => !(r.comment_id === commentId && r.user_id === user.id)));
@@ -496,106 +589,42 @@ export default function App() {
     }
   }
 
-  async function handleDeletePost(postId) {
-    if (!user) return;
-    if (!window.confirm('DELETE THIS ARCHIVE ENTRY?')) return;
-    const { error } = await supabase.from('posts').delete().match({ id: postId, user_id: user.id });
-    if (error) { alert('DELETE ERROR: ' + error.message); return; }
-    setPosts((prev) => prev.filter((p) => p.id !== postId));
-    setSelectedPostModal(null);
+  async function sendPostToUserDM(post, receiverId) {
+    if (!user || !receiverId) return;
+    const { data, error } = await supabase
+      .from('messages')
+      .insert([{ sender_id: user.id, receiver_id: receiverId, content: `[POST:${post.id}]` }])
+      .select()
+      .single();
+    if (!error && data) {
+      setMessages((prev) => [...prev, data]);
+      setSelectedDmUserId(receiverId);
+      setSharePostTarget(null);
+      setSelectedPostModal(null);
+      setActiveTab('dms');
+    }
   }
 
   async function handleShareExternal(post) {
-    const shareUrl = `${window.location.origin}/?post=${post.id}`;
-    const shareData = { title: 'NO//SOCIAL', text: post.caption ? `${post.caption} — NO//SOCIAL` : 'NO//SOCIAL', url: shareUrl };
-    try {
-      if (navigator.share) await navigator.share(shareData);
-      else if (navigator.clipboard) { await navigator.clipboard.writeText(shareUrl); alert('LINK COPIED'); }
-    } catch (_) {}
-  }
-
-  async function sendPostToUserDM(post, targetUserId) {
-    if (!user) { setSharePostTarget(null); setSelectedPostModal(null); setActiveTab('profile'); return; }
-    if (!targetUserId) return;
-    const { error } = await supabase.from('messages').insert([{ sender_id: user.id, receiver_id: targetUserId, content: `[POST:${post.id}]` }]);
-    if (error) { alert('DM ERROR: ' + error.message); return; }
-    setSelectedDmUserId(targetUserId);
-    setSharePostTarget(null);
-    setSelectedPostModal(null);
-    await fetchMessages();
-    setActiveTab('dms');
-  }
-
-  function openUserProfile(userId) {
-    if (!userId) return;
-    setSelectedPostModal(null);
-    setIsEditingProfile(false);
-    setShowSettingsPanel(false);
-    setProfileSubTab('posts');
-    setViewingProfileId(user && userId === user.id ? null : userId);
-    setActiveTab('profile');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  async function fetchSavedPosts(userId) {
-    try {
-      const { data } = await supabase.from('saved_posts').select('post_id').eq('user_id', userId);
-      if (data) setSavedPostIds(data.map((r) => r.post_id));
-    } catch (err) { console.error(err); }
-  }
-
-  async function toggleSavePost(postId) {
-    if (!user) { setActiveTab('profile'); return; }
-    const isSaved = savedPostIds.includes(postId);
-    if (isSaved) {
-      setSavedPostIds((prev) => prev.filter((id) => id !== postId));
-      await supabase.from('saved_posts').delete().match({ user_id: user.id, post_id: postId });
-    } else {
-      setSavedPostIds((prev) => [...prev, postId]);
-      await supabase.from('saved_posts').insert([{ user_id: user.id, post_id: postId }]);
+    const shareUrl = window.location.href;
+    const text = post.caption ? `${post.caption} — NO//SOCIAL` : 'NO//SOCIAL ARCHIVE';
+    if (navigator.share) {
+      try { await navigator.share({ title: 'NO//SOCIAL', text, url: shareUrl }); return; } catch {}
     }
+    try { await navigator.clipboard.writeText(shareUrl); alert('LINK COPIED'); } catch {}
   }
 
-  async function fetchFollows() {
-    try {
-      const { data } = await supabase.from('follows').select('follower_id, following_id');
-      if (data) setFollowsData(data);
-    } catch (err) { console.error(err); }
-  }
-
-  const myFollowingIds = useMemo(() => {
-    if (!user) return [];
-    return followsData.filter((f) => f.follower_id === user.id).map((f) => f.following_id);
-  }, [followsData, user]);
-
-  function getFollowerCount(userId) { return followsData.filter((f) => f.following_id === userId).length; }
-  function getFollowingCount(userId) { return followsData.filter((f) => f.follower_id === userId).length; }
-
-  async function toggleFollow(targetUserId) {
+  async function toggleAttendedEvent(eventTitle) {
     if (!user) { setActiveTab('profile'); return; }
-    if (!targetUserId || targetUserId === user.id) return;
-    const isFollowing = myFollowingIds.includes(targetUserId);
-    if (isFollowing) {
-      setFollowsData((prev) => prev.filter((f) => !(f.follower_id === user.id && f.following_id === targetUserId)));
-      if (selectedFollowingUserId === targetUserId) setSelectedFollowingUserId('');
-      await supabase.from('follows').delete().match({ follower_id: user.id, following_id: targetUserId });
-    } else {
-      setFollowsData((prev) => [...prev, { follower_id: user.id, following_id: targetUserId }]);
-      await supabase.from('follows').insert([{ follower_id: user.id, following_id: targetUserId }]);
+    const current = Array.isArray(profile?.attended_events) ? profile.attended_events : [];
+    const next = current.includes(eventTitle)
+      ? current.filter((item) => item !== eventTitle)
+      : [...current, eventTitle];
+    const { error } = await supabase.from('profiles').update({ attended_events: next }).eq('id', user.id);
+    if (!error) {
+      setProfile((prev) => ({ ...(prev || {}), attended_events: next }));
+      setAllProfiles((prev) => prev.map((p) => (p.id === user.id ? { ...p, attended_events: next } : p)));
     }
-  }
-
-  async function fetchProfile(userId) {
-    try {
-      const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
-      if (!error && data) {
-        setProfile(data); setEditBio(data.bio || ''); setEditSong(data.now_playing || '');
-        const b = Array.isArray(data.favorite_brands) ? data.favorite_brands : [];
-        setEditBrands([b[0] || '', b[1] || '', b[2] || '']);
-      }
-      const { count } = await supabase.from('profiles').select('*', { count: 'exact', head: true });
-      if (count !== null) setTotalMembers(count);
-    } catch (err) { console.error(err); }
   }
 
   async function handleAvatarUpload(e) {
@@ -605,59 +634,65 @@ export default function App() {
     try {
       const ext = avatarFile.name.split('.').pop();
       const fileName = `avatar-${user.id}-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from('media').upload(fileName, avatarFile);
-      if (uploadError) throw uploadError;
-      const { data: urlData } = supabase.storage.from('media').getPublicUrl(fileName);
-      const { error: updateError } = await supabase.from('profiles').update({ avatar_url: urlData.publicUrl }).eq('id', user.id);
-      if (updateError) throw updateError;
-      setProfile((prev) => ({ ...prev, avatar_url: urlData.publicUrl }));
-    } catch (err) { alert('ERROR: ' + err.message); } finally { setUploadingAvatar(false); }
+      const { error: upErr } = await supabase.storage.from('media').upload(fileName, avatarFile);
+      if (upErr) throw upErr;
+      const { data: pub } = supabase.storage.from('media').getPublicUrl(fileName);
+      const { error: dbErr } = await supabase.from('profiles').update({ avatar_url: pub.publicUrl }).eq('id', user.id);
+      if (dbErr) throw dbErr;
+      setProfile((prev) => ({ ...(prev || {}), avatar_url: pub.publicUrl }));
+      setAllProfiles((prev) => prev.map((p) => (p.id === user.id ? { ...p, avatar_url: pub.publicUrl } : p)));
+    } catch (err) {
+      alert('AVATAR ERROR: ' + err.message);
+    } finally {
+      setUploadingAvatar(false);
+    }
   }
 
   async function handleSaveProfile(e) {
     e.preventDefault();
     if (!user) return;
     setSavingProfile(true);
-    try {
-      const cleanBrands = editBrands.map((b) => b.trim()).filter(Boolean).slice(0, 3);
-      const { error } = await supabase.from('profiles').update({ bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }).eq('id', user.id);
-      if (error) throw error;
-      setProfile((prev) => ({ ...prev, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }));
+    const cleanBrands = editBrands.map((b) => b.trim()).filter(Boolean);
+    const { error } = await supabase
+      .from('profiles')
+      .update({ bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands })
+      .eq('id', user.id);
+    setSavingProfile(false);
+    if (!error) {
+      setProfile((prev) => ({ ...(prev || {}), bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }));
+      setAllProfiles((prev) =>
+        prev.map((p) => (p.id === user.id ? { ...p, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands } : p))
+      );
       setIsEditingProfile(false);
-    } catch (err) { alert('ERROR: ' + err.message); } finally { setSavingProfile(false); }
+    }
   }
 
-  async function toggleAttendedEvent(eventTitle) {
-    if (!user || !profile) { setActiveTab('profile'); return; }
-    const current = Array.isArray(profile.attended_events) ? profile.attended_events : [];
-    const updated = current.includes(eventTitle) ? current.filter((t) => t !== eventTitle) : [...current, eventTitle];
-    const { error } = await supabase.from('profiles').update({ attended_events: updated }).eq('id', user.id);
-    if (!error) setProfile((prev) => ({ ...prev, attended_events: updated }));
+  const respectCountByPost = useMemo(() => {
+    const map = {};
+    allRespects.forEach((r) => { map[r.post_id] = (map[r.post_id] || 0) + 1; });
+    return map;
+  }, [allRespects]);
+
+  const profilesById = useMemo(() => {
+    const map = {};
+    allProfiles.forEach((p) => { map[p.id] = p; });
+    return map;
+  }, [allProfiles]);
+
+  function canViewUserContent(targetUserId) {
+    if (!targetUserId) return true;
+    if (user && targetUserId === user.id) return true;
+    const targetProfile = profilesById[targetUserId];
+    if (!targetProfile?.is_private) return true;
+    return Boolean(user && myFollowingIds.includes(targetUserId));
   }
 
-  async function fetchPosts() {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false });
-      if (error) { alert('FETCH ERROR: ' + error.message); return; }
-      if (data) setPosts(data);
-    } catch (err) { alert('FETCH CATCH: ' + err.message); } finally { setLoading(false); }
-  }
+  const totalMembers = useMemo(() => {
+    const maxNum = allProfiles.reduce((acc, p) => Math.max(acc, Number(p.member_number) || 0), 0);
+    return Math.max(allProfiles.length, maxNum);
+  }, [allProfiles]);
 
-  async function fetchMessages() {
-    try {
-      const { data } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
-      if (data) setMessages(data);
-    } catch (err) { console.error(err); }
-  }
-
-  async function fetchEvents() {
-    try {
-      const { data } = await supabase.from('events').select('*').order('city', { ascending: true });
-      if (data) setEvents(data);
-    } catch (err) { console.error(err); }
-  }
-    const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
+  const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
 
   const postLocations = useMemo(
     () => Array.from(new Set(posts.map((p) => p.location?.trim()).filter(Boolean))),
@@ -740,12 +775,6 @@ export default function App() {
     return allAvailableTags.filter((t) => t.toLowerCase().includes(q));
   }, [archiveTag, allAvailableTags]);
 
-  const profilesById = useMemo(() => {
-    const map = {};
-    allProfiles.forEach((p) => { map[p.id] = p; });
-    return map;
-  }, [allProfiles]);
-
   const postsById = useMemo(() => {
     const map = {};
     posts.forEach((p) => { map[p.id] = p; });
@@ -789,9 +818,11 @@ export default function App() {
   }, [searchQueryClean, allAvailableTags, selectedTag, selectedUsername]);
 
   const filteredPosts = useMemo(() => {
-    let basePosts = feedMode === 'following' && user
-      ? posts.filter((p) => myFollowingIds.includes(p.user_id) && p.user_id !== user.id)
-      : posts;
+    let basePosts = posts.filter((p) => canViewUserContent(p.user_id));
+
+    if (feedMode === 'following' && user) {
+      basePosts = basePosts.filter((p) => myFollowingIds.includes(p.user_id) && p.user_id !== user.id);
+    }
 
     if (feedMode === 'following' && selectedFollowingUserId) {
       basePosts = basePosts.filter((p) => p.user_id === selectedFollowingUserId);
@@ -842,14 +873,19 @@ export default function App() {
     sortMode, respectCountByPost,
   ]);
 
-  const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
+  const savedPostsList = useMemo(
+    () => posts.filter((p) => savedPostIds.includes(p.id) && canViewUserContent(p.user_id)),
+    [posts, savedPostIds, user, profilesById, myFollowingIds]
+  );
 
   const activeProfileId = viewingProfileId || user?.id || null;
   const activeProfile = viewingProfileId ? (profilesById[viewingProfileId] || null) : profile;
   const isOwnProfile = Boolean(user && activeProfileId === user.id && !viewingProfileId);
+  const canViewActiveProfile = isOwnProfile || canViewUserContent(activeProfileId);
+
   const activeProfilePosts = useMemo(
-    () => (activeProfileId ? posts.filter((p) => p.user_id === activeProfileId) : []),
-    [posts, activeProfileId]
+    () => (activeProfileId && canViewActiveProfile ? posts.filter((p) => p.user_id === activeProfileId) : []),
+    [posts, activeProfileId, canViewActiveProfile]
   );
 
   async function handleAuth(e) {
@@ -860,7 +896,15 @@ export default function App() {
       if (error) { setAuthError(error.message); return; }
       if (data?.user) {
         const chosenUsername = username.trim() || email.split('@')[0];
-        await supabase.from('profiles').insert([{ id: data.user.id, username: chosenUsername, bio: 'ARCHIVE // SOUND', now_playing: '', favorite_brands: [], attended_events: [] }]);
+        await supabase.from('profiles').insert([{
+          id: data.user.id,
+          username: chosenUsername,
+          bio: 'ARCHIVE // SOUND',
+          now_playing: '',
+          favorite_brands: [],
+          attended_events: [],
+          is_private: false,
+        }]);
         await fetchProfile(data.user.id);
         await fetchAllProfiles();
       }
@@ -935,7 +979,6 @@ export default function App() {
 
   function renderPostCard(post, { compact = false } = {}) {
     const isRespected = respectedIds.includes(post.id);
-    const respectTotal = respectCountByPost[post.id] || 0;
     const isSaved = savedPostIds.includes(post.id);
     const authorProfile = profilesById[post.user_id];
     const authorName = authorProfile?.username || 'anon';
@@ -945,20 +988,28 @@ export default function App() {
     return (
       <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
         <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
-          <button type="button" onClick={() => openUserProfile(post.user_id)} className="flex items-center gap-2 hover:underline">
+          <button type="button" onClick={() => openUserProfile(post.user_id)} className="flex items-center gap-2 hover:underline min-w-0">
             {authorProfile?.avatar_url ? (
-              <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
+              <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale shrink-0" />
             ) : (
-              <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">{authorName[0].toUpperCase()}</div>
+              <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold shrink-0">{authorName[0].toUpperCase()}</div>
             )}
-            <span className="text-[11px] font-bold tracking-widest uppercase">@{authorName}</span>
+            <span className="text-[11px] font-bold tracking-widest uppercase truncate">@{authorName}</span>
           </button>
+
+          {authorProfile?.is_private && <Lock className="w-3 h-3 text-white/60 shrink-0" />}
+
+          {post.created_at && (
+            <span className="text-[9px] tracking-widest uppercase text-white/45 shrink-0">
+              {formatPostDate(post.created_at)}
+            </span>
+          )}
 
           {user && post.user_id !== user.id && (
             <button
               type="button"
               onClick={() => toggleFollow(post.user_id)}
-              className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition ${
+              className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition shrink-0 ${
                 myFollowingIds.includes(post.user_id) ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/30 text-white/70 hover:border-white hover:text-white'
               }`}
             >
@@ -966,11 +1017,11 @@ export default function App() {
             </button>
           )}
           {isOwner && (
-            <button type="button" onClick={() => handleDeletePost(post.id)} className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20">
+            <button type="button" onClick={() => handleDeletePost(post.id)} className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20 shrink-0">
               <Trash2 className="w-2.5 h-2.5" />DELETE
             </button>
           )}
-          {post.is_locked && <Lock className="w-3 h-3 text-white/50" />}
+          {post.is_locked && <Lock className="w-3 h-3 text-white/50 shrink-0" />}
         </div>
 
         {post.media_type === 'video' ? (
@@ -1008,7 +1059,7 @@ export default function App() {
           <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
-                <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />RESPECT [{respectTotal}]
+                <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />RESPECT
               </button>
               <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
                 <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
@@ -1030,7 +1081,6 @@ export default function App() {
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {postComments.map((c) => {
                   const cAuthor = profilesById[c.user_id]?.username || 'anon';
-                  const cRespectCount = commentRespects.filter((r) => r.comment_id === c.id).length;
                   const cRespectedByMe = Boolean(user && commentRespects.some((r) => r.comment_id === c.id && r.user_id === user.id));
                   return (
                     <div key={c.id} className="bg-[#050505] border border-white/10 px-2.5 py-1.5 flex items-start justify-between gap-2">
@@ -1040,7 +1090,6 @@ export default function App() {
                       </div>
                       <button type="button" onClick={() => toggleCommentRespect(c.id)} className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] border transition ${cRespectedByMe ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/20 text-white/60 hover:text-white'}`}>
                         <Heart className={`w-2.5 h-2.5 ${cRespectedByMe ? 'fill-current' : ''}`} />
-                        <span>{cRespectCount}</span>
                       </button>
                     </div>
                   );
@@ -1162,6 +1211,7 @@ export default function App() {
                       {matchedUsers.map((u) => (
                         <button key={u.id} type="button" onClick={() => openUserProfile(u.id)} className="w-full flex items-center gap-2 px-1.5 py-1.5 text-left text-[11px] uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition">
                           <span className="font-bold">@{u.username}</span>
+                          {u.is_private && <Lock className="w-3 h-3 opacity-70" />}
                           <span className="ml-auto text-[9px] opacity-60">{getFollowerCount(u.id)} FOLLOWERS</span>
                         </button>
                       ))}
@@ -1185,7 +1235,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* FILTROS RÁPIDOS: ORDEN + MEDIA + UBICACIÓN */}
               <div className="grid grid-cols-3 gap-1.5">
                 <div className="grid grid-cols-2 border border-white/20">
                   <button type="button" onClick={() => setSortMode('popular')} className={`py-1 text-[9px] uppercase tracking-wider font-bold ${sortMode === 'popular' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/60'}`}>{t.sortTop}</button>
@@ -1358,8 +1407,8 @@ export default function App() {
                   const postMatch = typeof msg.content === 'string' ? msg.content.match(/^\[POST:([^\]]+)\]$/) : null;
                   const sharedPost = postMatch ? postsById[postMatch[1]] : null;
                   if (postMatch) {
-                    if (!sharedPost) {
-                      return <div key={msg.id} className={`text-[10px] uppercase tracking-widest p-2 max-w-[85%] border ${isMine ? 'ml-auto bg-[#f4f4f4]/15 border-white/30 text-white/70' : 'bg-[#050505] border-white/20 text-white/50'}`}>[DELETED ARCHIVE ENTRY]</div>;
+                    if (!sharedPost || !canViewUserContent(sharedPost.user_id)) {
+                      return <div key={msg.id} className={`text-[10px] uppercase tracking-widest p-2 max-w-[85%] border ${isMine ? 'ml-auto bg-[#f4f4f4]/15 border-white/30 text-white/70' : 'bg-[#050505] border-white/20 text-white/50'}`}>[PRIVATE OR DELETED ENTRY]</div>;
                     }
                     const spAuthor = profilesById[sharedPost.user_id]?.username || 'anon';
                     return (
@@ -1421,7 +1470,10 @@ export default function App() {
                     </label>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="text-sm font-black uppercase tracking-widest truncate">@{activeDisplayName}</h2>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <h2 className="text-sm font-black uppercase tracking-widest truncate">@{activeDisplayName}</h2>
+                          {activeProfile?.is_private && <Lock className="w-3.5 h-3.5 text-white/60 shrink-0" />}
+                        </div>
                         {isOwnProfile ? (
                           <div className="flex items-center gap-1 shrink-0">
                             <button onClick={() => { setShowSettingsPanel(!showSettingsPanel); setIsEditingProfile(false); }} className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border ${showSettingsPanel ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/30 hover:border-white'}`}>
@@ -1466,6 +1518,19 @@ export default function App() {
                           ))}
                         </div>
                       </div>
+                      <label className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/80 cursor-pointer">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Lock className="w-3 h-3" />
+                          {t.privateAccountToggle}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={isPrivateAccount}
+                          disabled={savingPrivacy}
+                          onChange={handleTogglePrivateAccount}
+                          className="accent-white"
+                        />
+                      </label>
                       <label className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/80 cursor-pointer">
                         <span>{t.compactCards}</span>
                         <input type="checkbox" checked={compactDmCards} onChange={(e) => setCompactDmCards(e.target.checked)} className="accent-white" />
@@ -1534,35 +1599,43 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <div className={`grid ${isOwnProfile ? 'grid-cols-2' : 'grid-cols-1'} border border-white/20`}>
-                    <button onClick={() => setProfileSubTab('posts')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition ${profileSubTab === 'posts' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>ARCHIVE [{activeProfilePosts.length}]</button>
-                    {isOwnProfile && (
-                      <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>SAVED [{savedPostsList.length}]</button>
-                    )}
+                {!canViewActiveProfile ? (
+                  <div className="border border-white/20 bg-[#0a0a0a] p-8 text-center space-y-2">
+                    <Lock className="w-5 h-5 mx-auto text-white/60" />
+                    <div className="text-xs font-bold uppercase tracking-[0.2em]">{t.privateAccountTitle}</div>
+                    <p className="text-[10px] uppercase tracking-widest text-white/50">{t.privateAccountDesc}</p>
                   </div>
-                  {(() => {
-                    const list = profileSubTab === 'posts' ? activeProfilePosts : savedPostsList;
-                    return list.length === 0 ? (
-                      <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">{t.emptyArchive}</div>
-                    ) : (
-                      <div className="grid grid-cols-3 gap-px bg-white/15 border border-white/15">
-                        {list.map((p) => (
-                          <button key={p.id} type="button" onClick={() => setSelectedPostModal(p)} className="aspect-square bg-[#050505] overflow-hidden relative group text-left">
-                            {p.media_type === 'video' ? (
-                              <>
-                                <video src={p.media_url} preload="metadata" playsInline className="w-full h-full object-cover" />
-                                <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
-                              </>
-                            ) : (
-                              <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })()}
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className={`grid ${isOwnProfile ? 'grid-cols-2' : 'grid-cols-1'} border border-white/20`}>
+                      <button onClick={() => setProfileSubTab('posts')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition ${profileSubTab === 'posts' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>ARCHIVE [{activeProfilePosts.length}]</button>
+                      {isOwnProfile && (
+                        <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>SAVED [{savedPostsList.length}]</button>
+                      )}
+                    </div>
+                    {(() => {
+                      const list = profileSubTab === 'posts' ? activeProfilePosts : savedPostsList;
+                      return list.length === 0 ? (
+                        <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">{t.emptyArchive}</div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-px bg-white/15 border border-white/15">
+                          {list.map((p) => (
+                            <button key={p.id} type="button" onClick={() => setSelectedPostModal(p)} className="aspect-square bg-[#050505] overflow-hidden relative group text-left">
+                              {p.media_type === 'video' ? (
+                                <>
+                                  <video src={p.media_url} preload="metadata" playsInline className="w-full h-full object-cover" />
+                                  <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
+                                </>
+                              ) : (
+                                <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
               </>
             ) : (
               <form onSubmit={handleAuth} className="border border-white/25 p-5 space-y-3 bg-[#0a0a0a]">
