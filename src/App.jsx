@@ -3,15 +3,23 @@ import {
   Flame, PlusSquare, MessageSquare, User, Heart, Upload, Send,
   Tag, Lock, Sparkles, LogOut, Check, Search, X, MapPin, ExternalLink,
   Calendar, Plus, Edit3, Music, Camera, Play, Square, Volume2, VolumeX,
-  Bookmark, ShoppingBag, Trash2, Share2, ArrowLeft,
+  Bookmark, ShoppingBag, Trash2, Share2, ArrowLeft, Film,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 
 const RADIO_STATIONS = [
   { id: 'nts-dark', name: 'NTS // DARK & ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
   { id: 'nts-main', name: 'NTS // EXP & SYNTH', url: 'https://stream-relay-geo.ntslive.net/stream' },
   { id: 'soma-drone', name: 'SOMA // DRONE & AMBIENT', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
   { id: 'soma-dark', name: 'SOMA // DARK ELECTRO', url: 'https://ice1.somafm.com/cliqhop-128-mp3' },
+  {
+    id: 'es-under',
+    name: 'ES // HIPHOP · REGGAETON · TRAP UNDER',
+    url: 'https://zonarap.es/',
+    externalUrl: 'https://zonarap.es/',
+  },
 ];
 
 const BRAND_LINKS = {
@@ -140,6 +148,9 @@ export default function App() {
   const [viewingProfileId, setViewingProfileId] = useState(null);
   const [selectedPostModal, setSelectedPostModal] = useState(null);
 
+  // Modal para elegir destinatario al compartir por DM
+  const [sharePostTarget, setSharePostTarget] = useState(null);
+
   // Comentarios & respects de comentarios
   const [comments, setComments] = useState([]);
   const [commentRespects, setCommentRespects] = useState([]);
@@ -189,8 +200,9 @@ export default function App() {
   const [isSignUp, setIsSignUp] = useState(false);
   const [authError, setAuthError] = useState('');
 
-  // Nuevo post
+  // Nuevo post + preview de media
   const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [archiveTag, setArchiveTag] = useState('');
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
@@ -199,8 +211,9 @@ export default function App() {
   const [showEventSuggestions, setShowEventSuggestions] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  // DMs, Likes, Guardados y Follows
+  // DMs (conversación 1-a-1), Likes, Guardados y Follows
   const [messages, setMessages] = useState([]);
+  const [selectedDmUserId, setSelectedDmUserId] = useState('');
   const [newMessage, setNewMessage] = useState('');
   const [respectedIds, setRespectedIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
@@ -233,6 +246,16 @@ export default function App() {
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
   function toggleRadio() {
     const audio = audioRef.current;
     if (!audio) return;
@@ -240,20 +263,30 @@ export default function App() {
     if (isRadioPlaying) {
       audio.pause();
       setIsRadioPlaying(false);
-    } else {
-      audio.src = currentStation.url;
-      audio.muted = isMuted;
-      audio.play().then(() => setIsRadioPlaying(true)).catch(() => { setRadioError(true); setIsRadioPlaying(false); });
+      return;
     }
+    if (currentStation.externalUrl) {
+      window.open(currentStation.externalUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    audio.src = currentStation.url;
+    audio.muted = isMuted;
+    audio.play().then(() => setIsRadioPlaying(true)).catch(() => { setRadioError(true); setIsRadioPlaying(false); });
   }
 
   function nextStation() {
     const nextIdx = (stationIndex + 1) % RADIO_STATIONS.length;
+    const nextSt = RADIO_STATIONS[nextIdx];
     setStationIndex(nextIdx);
     setRadioError(false);
     if (audioRef.current && isRadioPlaying) {
-      audioRef.current.src = RADIO_STATIONS[nextIdx].url;
-      audioRef.current.play().catch(() => setRadioError(true));
+      if (nextSt.externalUrl) {
+        audioRef.current.pause();
+        setIsRadioPlaying(false);
+      } else {
+        audioRef.current.src = nextSt.url;
+        audioRef.current.play().catch(() => setRadioError(true));
+      }
     }
   }
 
@@ -349,16 +382,19 @@ export default function App() {
     } catch (_) {}
   }
 
-  async function handleShareToDM(post) {
-    if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
+  async function sendPostToUserDM(post, targetUserId) {
+    if (!user) { setSharePostTarget(null); setSelectedPostModal(null); setActiveTab('profile'); return; }
+    if (!targetUserId) return;
     const author = profilesById[post.user_id]?.username || 'anon';
     const text = `SHARED ENTRY [@${author}]: ${post.caption ? post.caption + ' — ' : ''}${post.media_url}`;
     const { error } = await supabase.from('messages').insert([{
-      sender_id: user.id, receiver_id: user.id, content: text,
+      sender_id: user.id, receiver_id: targetUserId, content: text,
     }]);
     if (error) { alert('DM ERROR: ' + error.message); return; }
-    await fetchMessages();
+    setSelectedDmUserId(targetUserId);
+    setSharePostTarget(null);
     setSelectedPostModal(null);
+    await fetchMessages();
     setActiveTab('dms');
   }
 
@@ -588,6 +624,30 @@ export default function App() {
     return map;
   }, [allProfiles]);
 
+  const dmRecipients = useMemo(() => {
+    if (!user) return [];
+    return allProfiles.filter((p) => p.id !== user.id);
+  }, [allProfiles, user]);
+
+  useEffect(() => {
+    if (!user) {
+      setSelectedDmUserId('');
+      return;
+    }
+    if (!selectedDmUserId && dmRecipients.length > 0) {
+      setSelectedDmUserId(dmRecipients[0].id);
+    }
+  }, [user, dmRecipients, selectedDmUserId]);
+
+  const activeDmThread = useMemo(() => {
+    if (!user || !selectedDmUserId) return [];
+    return messages.filter(
+      (m) =>
+        (m.sender_id === user.id && m.receiver_id === selectedDmUserId) ||
+        (m.sender_id === selectedDmUserId && m.receiver_id === user.id)
+    );
+  }, [messages, user, selectedDmUserId]);
+
   const searchQueryClean = tagSearch.trim().toLowerCase();
   const matchedUsers = useMemo(() => {
     if (!searchQueryClean || selectedTag || selectedUsername) return [];
@@ -624,7 +684,6 @@ export default function App() {
     });
   }, [posts, selectedTag, selectedUsername, tagSearch, feedMode, myFollowingIds, user, profilesById]);
 
-  const myPosts = useMemo(() => (user ? posts.filter((p) => p.user_id === user.id) : []), [posts, user]);
   const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
 
   const activeProfileId = viewingProfileId || user?.id || null;
@@ -667,6 +726,11 @@ export default function App() {
     e.preventDefault();
     if (!user) { setActiveTab('profile'); return; }
     if (!file) return;
+    const isVideo = file.type.startsWith('video');
+    if (isVideo && file.size > MAX_VIDEO_BYTES) {
+      alert('VIDEO TOO LARGE (MAX 50MB)');
+      return;
+    }
     setUploading(true);
     try {
       const fileExt = file.name.split('.').pop();
@@ -674,7 +738,7 @@ export default function App() {
       const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
       if (uploadError) throw uploadError;
       const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(fileName);
-      const mediaType = file.type.startsWith('video') ? 'video' : 'image';
+      const mediaType = isVideo ? 'video' : 'image';
       const { error: insertError } = await supabase.from('posts').insert([{
         user_id: user.id,
         media_url: publicUrlData.publicUrl,
@@ -685,7 +749,7 @@ export default function App() {
         event_tag: eventTag.trim() || null,
       }]);
       if (insertError) throw insertError;
-      setFile(null); setCaption(''); setArchiveTag(''); setPostLocation(''); setEventTag('');
+      setFile(null); setPreviewUrl(''); setCaption(''); setArchiveTag(''); setPostLocation(''); setEventTag('');
       await fetchPosts();
       setActiveTab('feed');
     } catch (err) {
@@ -709,9 +773,15 @@ export default function App() {
 
   async function handleSendMessage(e) {
     e.preventDefault();
-    if (!user || !newMessage.trim()) return;
-    const { error } = await supabase.from('messages').insert([{ sender_id: user.id, receiver_id: user.id, content: newMessage.trim() }]);
-    if (!error) { setNewMessage(''); fetchMessages(); }
+    if (!user || !newMessage.trim() || !selectedDmUserId) return;
+    const { error } = await supabase.from('messages').insert([{
+      sender_id: user.id,
+      receiver_id: selectedDmUserId,
+      content: newMessage.trim(),
+    }]);
+    if (error) { alert('DM ERROR: ' + error.message); return; }
+    setNewMessage('');
+    await fetchMessages();
   }
 
   function openTagFeed(tag) {
@@ -723,6 +793,7 @@ export default function App() {
   const activeDisplayName = activeProfile?.username || (isOwnProfile ? displayName : 'USER');
   const activeAttendedList = Array.isArray(activeProfile?.attended_events) ? activeProfile.attended_events : [];
   const activeFavBrandsList = Array.isArray(activeProfile?.favorite_brands) ? activeProfile.favorite_brands : [];
+  const selectedDmRecipient = profilesById[selectedDmUserId];
 
   function renderPostCard(post, { compact = false } = {}) {
     const isRespected = respectedIds.includes(post.id);
@@ -776,7 +847,7 @@ export default function App() {
         </div>
 
         {post.media_type === 'video' ? (
-          <video src={post.media_url} controls className="w-full max-h-[440px] object-cover bg-black" />
+          <video src={post.media_url} controls playsInline preload="metadata" className="w-full max-h-[440px] object-cover bg-black" />
         ) : (
           <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
         )}
@@ -821,7 +892,14 @@ export default function App() {
               </button>
             </div>
             <div className="flex items-center gap-1.5">
-              <button type="button" onClick={() => handleShareToDM(post)} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
+                  setSharePostTarget(post);
+                }}
+                className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white"
+              >
                 <Send className="w-2.5 h-2.5" />DM
               </button>
               <button type="button" onClick={() => handleShareExternal(post)} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
@@ -919,7 +997,7 @@ export default function App() {
               }`}
             >
               {isRadioPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
-              <span>{isRadioPlaying ? 'ON AIR' : 'PLAY'}</span>
+              <span>{currentStation.externalUrl ? 'OPEN' : isRadioPlaying ? 'ON AIR' : 'PLAY'}</span>
             </button>
             <span className={`w-1.5 h-1.5 rounded-none shrink-0 ${isRadioPlaying ? 'bg-red-500 animate-pulse' : 'bg-white/20'}`} />
             <button onClick={nextStation} className="truncate text-white/80 hover:text-white text-left">
@@ -1130,11 +1208,22 @@ export default function App() {
           <form onSubmit={handleCreatePost} className="space-y-4">
             <h2 className="text-xs uppercase tracking-[0.2em] font-bold border-b border-white/15 pb-2">NEW ARCHIVE ENTRY</h2>
             {!user && <div className="p-3 border border-white/30 bg-white/5 text-[11px] uppercase">LOGIN REQUIRED IN PROFILE</div>}
-            <label className="block border border-dashed border-white/30 p-8 text-center cursor-pointer hover:border-white transition bg-[#0a0a0a]">
+            <label className="block border border-dashed border-white/30 p-6 text-center cursor-pointer hover:border-white transition bg-[#0a0a0a]">
               <Upload className="w-5 h-5 mx-auto mb-2 text-white/60" />
-              <span className="text-[11px] uppercase tracking-widest text-white/70 block">{file ? file.name : 'SELECT IMAGE / VIDEO'}</span>
+              <span className="text-[11px] uppercase tracking-widest text-white/70 block">
+                {file ? `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)` : 'SELECT IMAGE / VIDEO (MAX 50MB)'}
+              </span>
               <input type="file" accept="image/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </label>
+            {file && previewUrl && (
+              <div className="border border-white/20 bg-black overflow-hidden">
+                {file.type.startsWith('video') ? (
+                  <video src={previewUrl} controls playsInline preload="metadata" className="w-full max-h-64 object-cover" />
+                ) : (
+                  <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />
+                )}
+              </div>
+            )}
             <input type="text" placeholder="CAPTION..." value={caption} onChange={(e) => setCaption(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
             <div className="relative">
               <input type="text" placeholder="ARCHIVE TAG // BRAND" value={archiveTag}
@@ -1179,22 +1268,67 @@ export default function App() {
           </form>
         )}
 
-        {/* DMS */}
+        {/* DMS (CONVERSACIÓN 1-A-1 CON DESTINATARIO) */}
         {activeTab === 'dms' && (
-          <div className="space-y-4">
-            <h2 className="text-xs uppercase tracking-[0.2em] font-bold border-b border-white/15 pb-2">DIRECT MESSAGES</h2>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between border-b border-white/15 pb-2">
+              <h2 className="text-xs uppercase tracking-[0.2em] font-bold">DIRECT MESSAGES</h2>
+              {selectedDmRecipient && (
+                <button type="button" onClick={() => openUserProfile(selectedDmRecipient.id)} className="text-[10px] uppercase tracking-widest text-white/70 hover:underline">
+                  TO @{selectedDmRecipient.username}
+                </button>
+              )}
+            </div>
+
+            {user && dmRecipients.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {dmRecipients.map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => setSelectedDmUserId(u.id)}
+                    className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${
+                      selectedDmUserId === u.id
+                        ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold'
+                        : 'border-white/25 text-white/70 hover:border-white hover:text-white'
+                    }`}
+                  >
+                    @{u.username}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="border border-white/20 p-3 h-72 overflow-y-auto space-y-2 bg-[#0a0a0a]">
-              {messages.length === 0 ? (
-                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">NO MESSAGES</p>
+              {!user ? (
+                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">LOGIN FIRST</p>
+              ) : dmRecipients.length === 0 ? (
+                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">NO OTHER USERS YET</p>
+              ) : activeDmThread.length === 0 ? (
+                <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">
+                  NO MESSAGES WITH @{selectedDmRecipient?.username || 'USER'}
+                </p>
               ) : (
-                messages.map((msg) => (
-                  <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${user && msg.sender_id === user.id ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>{msg.content}</div>
+                activeDmThread.map((msg) => (
+                  <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${msg.sender_id === user.id ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>
+                    {msg.content}
+                  </div>
                 ))
               )}
             </div>
+
             <form onSubmit={handleSendMessage} className="flex gap-2">
-              <input type="text" placeholder={user ? 'MESSAGE...' : 'LOGIN FIRST'} disabled={!user} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} className="flex-1 bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
-              <button type="submit" disabled={!user} className="px-3 py-2 bg-[#f4f4f4] text-[#050505] disabled:opacity-30"><Send className="w-4 h-4" /></button>
+              <input
+                type="text"
+                placeholder={user && selectedDmRecipient ? `MESSAGE @${selectedDmRecipient.username}...` : 'LOGIN FIRST'}
+                disabled={!user || !selectedDmUserId}
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                className="flex-1 bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white"
+              />
+              <button type="submit" disabled={!user || !selectedDmUserId} className="px-3 py-2 bg-[#f4f4f4] text-[#050505] disabled:opacity-30">
+                <Send className="w-4 h-4" />
+              </button>
             </form>
           </div>
         )}
@@ -1239,17 +1373,26 @@ export default function App() {
                             <Edit3 className="w-2.5 h-2.5" />{isEditingProfile ? 'CANCEL' : 'EDIT'}
                           </button>
                         ) : user && (
-                          <button
-                            type="button"
-                            onClick={() => toggleFollow(activeProfileId)}
-                            className={`shrink-0 px-2.5 py-1 text-[9px] uppercase tracking-widest border transition ${
-                              myFollowingIds.includes(activeProfileId)
-                                ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
-                                : 'border-white/30 text-white/80 hover:border-white'
-                            }`}
-                          >
-                            {myFollowingIds.includes(activeProfileId) ? 'FOLLOWING' : 'FOLLOW'}
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => { setSelectedDmUserId(activeProfileId); setActiveTab('dms'); }}
+                              className="px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 text-white/80 hover:border-white"
+                            >
+                              DM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleFollow(activeProfileId)}
+                              className={`px-2.5 py-1 text-[9px] uppercase tracking-widest border transition ${
+                                myFollowingIds.includes(activeProfileId)
+                                  ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
+                                  : 'border-white/30 text-white/80 hover:border-white'
+                              }`}
+                            >
+                              {myFollowingIds.includes(activeProfileId) ? 'FOLLOWING' : 'FOLLOW'}
+                            </button>
+                          </div>
                         )}
                       </div>
 
@@ -1391,7 +1534,12 @@ export default function App() {
                             className="aspect-square bg-[#050505] overflow-hidden relative group text-left"
                           >
                             {p.media_type === 'video' ? (
-                              <video src={p.media_url} className="w-full h-full object-cover" />
+                              <>
+                                <video src={p.media_url} preload="metadata" playsInline className="w-full h-full object-cover" />
+                                <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30">
+                                  <Film className="w-3 h-3 text-white" />
+                                </span>
+                              </>
                             ) : (
                               <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
                             )}
@@ -1416,6 +1564,37 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* MODAL PARA ELEGIR DESTINATARIO AL COMPARTIR POR DM */}
+      {sharePostTarget && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm border border-white/30 bg-[#0a0a0a] p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-white/15 pb-2">
+              <span className="text-xs font-bold uppercase tracking-widest">SEND TO DM</span>
+              <button type="button" onClick={() => setSharePostTarget(null)} className="text-white/60 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {dmRecipients.length === 0 ? (
+              <p className="text-[11px] uppercase tracking-widest text-white/40 py-4 text-center">NO OTHER USERS YET</p>
+            ) : (
+              <div className="max-h-60 overflow-y-auto divide-y divide-white/10">
+                {dmRecipients.map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => sendPostToUserDM(sharePostTarget, u.id)}
+                    className="w-full py-2.5 px-2 flex items-center justify-between text-left text-xs uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition"
+                  >
+                    <span>@{u.username}</span>
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE POST COMPLETO (DESDE ARCHIVE / SAVED) */}
       {selectedPostModal && (
