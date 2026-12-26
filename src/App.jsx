@@ -39,6 +39,118 @@ const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const LANG_STORAGE_KEY = 'nosocial_lang_v1';
 const MOD_HANDLE = 'nosocial';
 
+const CYBERPUNK_STYLES = `
+@keyframes cp-glitch-skew {
+  0%, 92%, 100% {
+    transform: translate(0, 0) skew(0deg);
+    clip-path: inset(0 0 0 0);
+  }
+  93% {
+    transform: translate(-3px, 0) skew(-2deg);
+    clip-path: inset(12% 0 62% 0);
+  }
+  95% {
+    transform: translate(3px, -1px) skew(2deg);
+    clip-path: inset(58% 0 14% 0);
+  }
+  97% {
+    transform: translate(-1px, 1px) skew(0deg);
+    clip-path: inset(30% 0 38% 0);
+  }
+}
+
+@keyframes cp-scan-sweep {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(450%);
+  }
+}
+
+@keyframes cp-rgb-pulse {
+  0%, 100% {
+    text-shadow: -1.5px 0 rgba(0, 240, 255, 0.7), 1.5px 0 rgba(255, 0, 60, 0.7);
+  }
+  50% {
+    text-shadow: 1.5px 0 rgba(0, 240, 255, 0.85), -1.5px 0 rgba(255, 0, 60, 0.85);
+  }
+}
+
+@keyframes cp-tab-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) skewX(-1.5deg);
+    filter: contrast(1.4);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) skewX(0deg);
+    filter: contrast(1);
+  }
+}
+
+.cp-brand-glitch:hover {
+  animation: cp-rgb-pulse 0.22s steps(2, end) infinite;
+}
+
+.cp-frame-glitch {
+  position: relative;
+  overflow: hidden;
+}
+
+.cp-frame-glitch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(255, 255, 255, 0.03) 3px,
+    rgba(255, 255, 255, 0.03) 4px
+  );
+  opacity: 0.75;
+}
+
+.cp-frame-glitch:hover::before {
+  content: "";
+  position: absolute;
+  inset-x: 0;
+  height: 22%;
+  pointer-events: none;
+  z-index: 10;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(0, 240, 255, 0.16),
+    rgba(255, 0, 60, 0.14),
+    transparent
+  );
+  animation: cp-scan-sweep 0.9s linear infinite;
+}
+
+.cp-btn-cut {
+  position: relative;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  transition: transform 0.12s steps(2, end), box-shadow 0.15s ease;
+}
+
+.cp-btn-cut:hover:not(:disabled) {
+  animation: cp-glitch-skew 0.38s steps(2, end) 1;
+  box-shadow: -2px 0 0 #00f0ff, 2px 0 0 #ff003c;
+}
+
+.cp-mod-flicker {
+  animation: cp-glitch-skew 4.5s steps(2, end) infinite;
+}
+
+.cp-tab-enter {
+  animation: cp-tab-in 0.22s steps(5, end) both;
+}
+`;
+
 const DEFAULT_ARCHIVE_BRANDS = [
   'Rick Owens', 'Rick Owens DRKSHDW', 'Maison Margiela', 'MM6 Maison Margiela',
   'Enfants Riches Déprimés', 'Boris Bidjan Saberi', 'Guidi', 'Ann Demeulemeester',
@@ -305,7 +417,7 @@ function FeedVideoPlayer({ src, className = 'w-full max-h-[440px] object-cover b
   }
 
   return (
-    <div className="relative bg-black">
+    <div className="relative bg-black cp-frame-glitch">
       <video
         ref={videoRef}
         src={src}
@@ -418,7 +530,6 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [authError, setAuthError] = useState('');
-  const [authNotice, setAuthNotice] = useState('');
 
   const audioRef = useRef(null);
   const [stationIndex, setStationIndex] = useState(0);
@@ -474,11 +585,17 @@ export default function App() {
   async function syncUserProfile(authUser, explicitUsername = '') {
     if (!authUser) return null;
     const metaUsername = (explicitUsername || authUser.user_metadata?.username || '').trim();
-    const { data: existing } = await supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
+    const { data: existing, error: selErr } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', authUser.id)
+      .maybeSingle();
+
+    if (selErr) throw selErr;
 
     if (!existing) {
       const chosen = metaUsername || authUser.email.split('@')[0];
-      const { data: created } = await supabase
+      const { data: created, error: upErr } = await supabase
         .from('profiles')
         .upsert([{
           id: authUser.id,
@@ -490,39 +607,37 @@ export default function App() {
           is_private: false,
         }], { onConflict: 'id' })
         .select()
-        .maybeSingle();
-      if (created) {
-        setProfile(created);
-        setAllProfiles((prev) => {
-          const filtered = prev.filter((p) => p.id !== created.id);
-          return [...filtered, created];
-        });
-        return created;
-      }
-    } else {
-      // Si el trigger creó la fila con el prefijo del email pero el usuario metió un username en el registro, lo actualizamos
-      const emailPrefix = authUser.email?.split('@')[0]?.toLowerCase();
-      if (
-        metaUsername &&
-        existing.username?.toLowerCase() === emailPrefix &&
-        metaUsername.toLowerCase() !== emailPrefix
-      ) {
-        const { data: updated } = await supabase
-          .from('profiles')
-          .update({ username: metaUsername })
-          .eq('id', authUser.id)
-          .select()
-          .maybeSingle();
-        if (updated) {
-          setProfile(updated);
-          setAllProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-          return updated;
-        }
-      }
-      setProfile(existing);
-      return existing;
+        .single();
+
+      if (upErr) throw upErr;
+
+      setProfile(created);
+      setAllProfiles((prev) => [...prev.filter((p) => p.id !== created.id), created]);
+      return created;
     }
-    return existing || null;
+
+    const emailPrefix = authUser.email?.split('@')[0]?.toLowerCase();
+    if (
+      metaUsername &&
+      existing.username?.toLowerCase() === emailPrefix &&
+      metaUsername.toLowerCase() !== emailPrefix
+    ) {
+      const { data: updated, error: updErr } = await supabase
+        .from('profiles')
+        .update({ username: metaUsername })
+        .eq('id', authUser.id)
+        .select()
+        .single();
+
+      if (updErr) throw updErr;
+
+      setProfile(updated);
+      setAllProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      return updated;
+    }
+
+    setProfile(existing);
+    return existing;
   }
 
   async function fetchAllProfiles() {
@@ -624,7 +739,9 @@ export default function App() {
         fetchFollows(),
         fetchMessages(currentUser?.id),
       ]);
-      if (currentUser) await syncUserProfile(currentUser);
+      if (currentUser) {
+        try { await syncUserProfile(currentUser); } catch {}
+      }
     }
     init();
 
@@ -633,7 +750,7 @@ export default function App() {
       setUser(currentUser);
       if (currentUser) {
         await Promise.all([
-          syncUserProfile(currentUser),
+          syncUserProfile(currentUser).catch(() => {}),
           fetchRespects(currentUser.id),
           fetchSavedPosts(currentUser.id),
           fetchMessages(currentUser.id),
@@ -1043,44 +1160,35 @@ export default function App() {
   async function handleAuth(e) {
     e.preventDefault();
     setAuthError('');
-    setAuthNotice('');
-    if (isSignUp) {
-      const chosenUsername = username.trim();
-      if (!chosenUsername) {
-        setAuthError('ESCRIBE UN USERNAME');
-        return;
-      }
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { username: chosenUsername },
-        },
-      });
-      if (error) { setAuthError(error.message); return; }
-
-      if (data?.user && data?.session) {
-        const { error: profileError } = await supabase.from('profiles').upsert([{
-          id: data.user.id,
-          username: chosenUsername,
-          bio: 'ARCHIVE // SOUND',
-          now_playing: '',
-          favorite_brands: [],
-          attended_events: [],
-          is_private: false,
-        }], { onConflict: 'id' });
-        if (profileError) {
-          setAuthError('PROFILE: ' + profileError.message);
+    try {
+      if (isSignUp) {
+        const chosenUsername = username.trim();
+        if (!chosenUsername) {
+          setAuthError('ESCRIBE UN USERNAME');
           return;
         }
-        await syncUserProfile(data.user, chosenUsername);
-        await fetchAllProfiles();
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { username: chosenUsername } },
+        });
+        if (error) { setAuthError(error.message); return; }
+
+        if (data?.user) {
+          setUser(data.user);
+          await syncUserProfile(data.user, chosenUsername);
+          await fetchAllProfiles();
+        }
       } else {
-        setAuthNotice('REVISA TU CORREO PARA CONFIRMAR LA CUENTA. AL ENTRAR SE USARÁ @' + chosenUsername.toUpperCase());
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) { setAuthError(error.message); return; }
+        if (data?.user) {
+          await syncUserProfile(data.user);
+          await fetchAllProfiles();
+        }
       }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setAuthError(error.message);
+    } catch (err) {
+      setAuthError('PROFILE: ' + (err?.message || 'ERROR AL GUARDAR PERFIL'));
     }
   }
 
@@ -1184,7 +1292,9 @@ export default function App() {
         {post.media_type === 'video' ? (
           <FeedVideoPlayer src={post.media_url} className="w-full max-h-[440px] object-cover bg-black" />
         ) : (
-          <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
+          <div className="cp-frame-glitch bg-black">
+            <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
+          </div>
         )}
 
         <div className="p-3 space-y-2.5">
@@ -1256,7 +1366,7 @@ export default function App() {
             {!compact && (
               <form onSubmit={(e) => handleAddComment(e, post.id)} className="flex gap-1.5">
                 <input type="text" placeholder={user ? t.writeComment : t.loginComment} disabled={!user} value={newCommentText} onChange={(e) => setNewCommentText(e.target.value)} className="flex-1 bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-white" />
-                <button type="submit" disabled={!user} className="px-3 py-1.5 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-widest disabled:opacity-30">POST</button>
+                <button type="submit" disabled={!user} className="px-3 py-1.5 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-widest disabled:opacity-30 cp-btn-cut">POST</button>
               </form>
             )}
           </div>
@@ -1267,16 +1377,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#f4f4f4] flex flex-col font-mono selection:bg-[#f4f4f4] selection:text-[#050505]">
+      <style>{CYBERPUNK_STYLES}</style>
       <audio ref={audioRef} preload="none" />
 
       <header className="sticky top-0 z-30 bg-[#050505] border-b border-white/25">
         <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
           <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setSelectedFollowingUserId(''); setTagSearch(''); setLocationFilter(''); setViewingProfileId(null); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
+            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setSelectedFollowingUserId(''); setTagSearch(''); setLocationFilter(''); setViewingProfileId(null); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase cp-brand-glitch">
               NO//SOCIAL
             </button>
             <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">INDEX.01</span>
-            {isModerator && <span className="text-[9px] px-1.5 py-0.5 border border-red-500/50 bg-red-500/15 text-red-300 tracking-widest uppercase">MOD</span>}
+            {isModerator && <span className="text-[9px] px-1.5 py-0.5 border border-red-500/50 bg-red-500/15 text-red-300 tracking-widest uppercase cp-mod-flicker">MOD</span>}
           </div>
           <div className="flex items-center gap-2 text-[10px] tracking-widest text-white/60 uppercase">
             <span>@{displayName}</span>
@@ -1303,7 +1414,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24">
+      <main key={activeTab} className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24 cp-tab-enter">
         {dbError && (
           <div className="mb-4 border border-red-500/40 bg-red-950/30 p-3 text-[10px] uppercase tracking-wider text-red-300">
             SUPABASE: {dbError}
@@ -1408,7 +1519,7 @@ export default function App() {
                   {selectedTag || selectedUsername || tagSearch || locationFilter || mediaFilter !== 'all' || feedMode === 'following' ? t.noMatches : t.emptyArchive}
                 </p>
                 {!(selectedTag || selectedUsername || tagSearch || locationFilter || mediaFilter !== 'all' || feedMode === 'following') && (
-                  <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em]">{t.uploadFirst}</button>
+                  <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em] cp-btn-cut">{t.uploadFirst}</button>
                 )}
               </div>
             ) : (
@@ -1441,7 +1552,7 @@ export default function App() {
                   <input type="text" required placeholder="LNG" value={newEvent.lng} onChange={(e) => setNewEvent({ ...newEvent, lng: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
                 </div>
                 <input type="url" placeholder="TICKET URL" value={newEvent.ticket_url} onChange={(e) => setNewEvent({ ...newEvent, ticket_url: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
-                <button type="submit" className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em]">SAVE EVENT</button>
+                <button type="submit" className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] cp-btn-cut">SAVE EVENT</button>
               </form>
             )}
             <div className="relative">
@@ -1454,7 +1565,7 @@ export default function App() {
                 <button key={city} onClick={() => setSelectedCity(city)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedCity === city ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/20 text-white/60 hover:border-white hover:text-white'}`}>{city}</button>
               ))}
             </div>
-            <div ref={mapContainerRef} style={{ filter: 'grayscale(100%) invert(100%) contrast(120%)' }} className="w-full h-72 border border-white/25 bg-[#0a0a0a] z-0" />
+            <div ref={mapContainerRef} style={{ filter: 'grayscale(100%) invert(100%) contrast(120%)' }} className="w-full h-72 border border-white/25 bg-[#0a0a0a] z-0 cp-frame-glitch" />
             <div className="space-y-2">
               {filteredEvents.map((ev) => {
                 const hasAttended = activeAttendedList.includes(ev.title);
@@ -1466,7 +1577,7 @@ export default function App() {
                       <div className="inline-flex items-center gap-1 text-[10px] text-white/80 uppercase"><Calendar className="w-2.5 h-2.5" />{ev.schedule}</div>
                     </div>
                     <div className="flex flex-col gap-1.5 items-end shrink-0">
-                      {ev.ticket_url && <a href={ev.ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest">TIX<ExternalLink className="w-2.5 h-2.5" /></a>}
+                      {ev.ticket_url && <a href={ev.ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest cp-btn-cut">TIX<ExternalLink className="w-2.5 h-2.5" /></a>}
                       <button type="button" onClick={() => toggleAttendedEvent(ev.title)} className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border transition ${hasAttended ? 'border-[#f4f4f4] bg-white/15 text-white font-bold' : 'border-white/25 text-white/50 hover:text-white'}`}>
                         <Check className="w-2.5 h-2.5" />{hasAttended ? 'ATTENDED' : 'MARK'}
                       </button>
@@ -1490,7 +1601,7 @@ export default function App() {
               <input type="file" accept="image/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </label>
             {file && previewUrl && (
-              <div className="border border-white/20 bg-black overflow-hidden">
+              <div className="border border-white/20 bg-black overflow-hidden cp-frame-glitch">
                 {file.type.startsWith('video') ? <FeedVideoPlayer src={previewUrl} className="w-full max-h-64 object-cover" /> : <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />}
               </div>
             )}
@@ -1520,7 +1631,7 @@ export default function App() {
                 </div>
               )}
             </div>
-            <button type="submit" disabled={uploading || !file || !user} className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em] disabled:opacity-30">
+            <button type="submit" disabled={uploading || !file || !user} className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em] disabled:opacity-30 cp-btn-cut">
               {uploading ? t.uploading : t.publish}
             </button>
           </form>
@@ -1585,7 +1696,7 @@ export default function App() {
             </div>
             <form onSubmit={handleSendMessage} className="flex gap-2">
               <input type="text" placeholder={user && selectedDmRecipient ? `MESSAGE @${selectedDmRecipient.username}...` : t.loginRequired} disabled={!user || !selectedDmUserId} value={newMessage} onChange={(e) => setNewMessage(e.target.value)} className="flex-1 bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
-              <button type="submit" disabled={!user || !selectedDmUserId} className="px-3 py-2 bg-[#f4f4f4] text-[#050505] disabled:opacity-30"><Send className="w-4 h-4" /></button>
+              <button type="submit" disabled={!user || !selectedDmUserId} className="px-3 py-2 bg-[#f4f4f4] text-[#050505] disabled:opacity-30 cp-btn-cut"><Send className="w-4 h-4" /></button>
             </form>
           </div>
         )}
@@ -1724,7 +1835,7 @@ export default function App() {
                       {[0, 1, 2].map((idx) => (
                         <input key={idx} type="text" placeholder={`ARCHIVE #${idx + 1}`} value={editBrands[idx]} onChange={(e) => { const next = [...editBrands]; next[idx] = e.target.value; setEditBrands(next); }} className="w-full bg-[#050505] border border-white/25 px-3 py-1.5 text-xs uppercase focus:outline-none focus:border-white" />
                       ))}
-                      <button type="submit" disabled={savingProfile} className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] disabled:opacity-40">{savingProfile ? t.saving : t.saveProfile}</button>
+                      <button type="submit" disabled={savingProfile} className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] disabled:opacity-40 cp-btn-cut">{savingProfile ? t.saving : t.saveProfile}</button>
                     </form>
                   )}
 
@@ -1777,12 +1888,11 @@ export default function App() {
               <form onSubmit={handleAuth} className="border border-white/25 p-5 space-y-3 bg-[#0a0a0a]">
                 <h2 className="text-xs uppercase tracking-[0.25em] font-bold">{isSignUp ? 'CREATE ACCOUNT' : 'ACCESS NO//SOCIAL'}</h2>
                 {authError && <p className="text-[11px] text-red-400 border border-red-500/40 p-2">{authError}</p>}
-                {authNotice && <p className="text-[11px] text-emerald-300 border border-emerald-500/40 p-2 uppercase tracking-wider">{authNotice}</p>}
                 {isSignUp && <input type="text" placeholder="USERNAME" value={username} onChange={(e) => setUsername(e.target.value)} required className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs uppercase focus:outline-none focus:border-white" />}
                 <input type="email" placeholder="EMAIL" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
                 <input type="password" placeholder="PASSWORD" value={password} onChange={(e) => setPassword(e.target.value)} required className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
-                <button type="submit" className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em]">{isSignUp ? 'REGISTER' : 'ENTER'}</button>
-                <button type="button" onClick={() => { setIsSignUp(!isSignUp); setAuthError(''); setAuthNotice(''); }} className="w-full text-center text-[10px] uppercase tracking-widest text-white/50 hover:text-white pt-1">{isSignUp ? 'HAVE ACCOUNT? LOGIN' : 'NO ACCOUNT? REGISTER'}</button>
+                <button type="submit" className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em] cp-btn-cut">{isSignUp ? 'REGISTER' : 'ENTER'}</button>
+                <button type="button" onClick={() => { setIsSignUp(!isSignUp); setAuthError(''); }} className="w-full text-center text-[10px] uppercase tracking-widest text-white/50 hover:text-white pt-1">{isSignUp ? 'HAVE ACCOUNT? LOGIN' : 'NO ACCOUNT? REGISTER'}</button>
               </form>
             )}
           </div>
@@ -1813,7 +1923,7 @@ export default function App() {
 
       {selectedPostModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-md space-y-2 my-auto">
+          <div className="w-full max-w-md space-y-2 my-auto cp-tab-enter">
             <div className="flex justify-end">
               <button type="button" onClick={() => setSelectedPostModal(null)} className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#050505] border border-white/40 text-[10px] uppercase tracking-widest hover:bg-[#f4f4f4] hover:text-[#050505]">
                 <X className="w-3.5 h-3.5" />{t.close}
