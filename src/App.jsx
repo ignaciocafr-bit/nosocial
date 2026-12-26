@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+import NoSocialPromo916 from './NoSocialPromo916';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const LANG_STORAGE_KEY = 'nosocial_lang_v1';
@@ -391,6 +392,14 @@ function FeedVideoPlayer({ src, className = 'w-full max-h-[440px] object-cover b
 }
 
 export default function App() {
+  const showPromoStudio =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('promo') === '1';
+
+  if (showPromoStudio) {
+    return <NoSocialPromo916 />;
+  }
+
   const [lang, setLang] = useState(() => {
     try {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
