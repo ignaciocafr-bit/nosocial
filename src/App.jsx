@@ -3,7 +3,7 @@ import {
   Flame, PlusSquare, MessageSquare, User, Heart, Upload, Send,
   Tag, Lock, Sparkles, LogOut, Check, Search, X, MapPin, ExternalLink,
   Calendar, Plus, Edit3, Music, Camera, Play, Square, Volume2, VolumeX,
-  Bookmark, ShoppingBag,
+  Bookmark, ShoppingBag, Trash2, Share2, ArrowLeft,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -136,6 +136,15 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [totalMembers, setTotalMembers] = useState(0);
 
+  // Perfil de otro usuario & modal de post completo
+  const [viewingProfileId, setViewingProfileId] = useState(null);
+  const [selectedPostModal, setSelectedPostModal] = useState(null);
+
+  // Comentarios & respects de comentarios
+  const [comments, setComments] = useState([]);
+  const [commentRespects, setCommentRespects] = useState([]);
+  const [newCommentText, setNewCommentText] = useState('');
+
   // Radio Underground
   const audioRef = useRef(null);
   const [stationIndex, setStationIndex] = useState(0);
@@ -155,7 +164,7 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  // Buscador unificado (usuarios + marcas + posts)
+  // Buscador unificado
   const [selectedTag, setSelectedTag] = useState('');
   const [selectedUsername, setSelectedUsername] = useState('');
   const [tagSearch, setTagSearch] = useState('');
@@ -220,7 +229,7 @@ export default function App() {
         setSavedPostIds([]);
       }
     });
-    fetchPosts(); fetchMessages(); fetchEvents(); fetchAllProfiles(); fetchFollows();
+    fetchPosts(); fetchMessages(); fetchEvents(); fetchAllProfiles(); fetchFollows(); fetchComments(); fetchCommentRespects();
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
@@ -269,9 +278,98 @@ export default function App() {
 
   async function fetchAllProfiles() {
     try {
-      const { data } = await supabase.from('profiles').select('id, username, avatar_url, member_number');
+      const { data } = await supabase.from('profiles').select('id, username, avatar_url, member_number, bio, now_playing, favorite_brands, attended_events');
       if (data) setAllProfiles(data);
     } catch (err) { console.error(err); }
+  }
+
+  async function fetchComments() {
+    try {
+      const { data } = await supabase.from('comments').select('*').order('created_at', { ascending: true });
+      if (data) setComments(data);
+    } catch (err) { console.error(err); }
+  }
+
+  async function fetchCommentRespects() {
+    try {
+      const { data } = await supabase.from('comment_respects').select('comment_id, user_id');
+      if (data) setCommentRespects(data);
+    } catch (err) { console.error(err); }
+  }
+
+  async function handleAddComment(e, postId) {
+    e.preventDefault();
+    if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
+    if (!newCommentText.trim()) return;
+    const { error } = await supabase.from('comments').insert([{
+      post_id: postId,
+      user_id: user.id,
+      content: newCommentText.trim(),
+    }]);
+    if (error) { alert('COMMENT ERROR: ' + error.message); return; }
+    setNewCommentText('');
+    await fetchComments();
+  }
+
+  async function toggleCommentRespect(commentId) {
+    if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
+    const exists = commentRespects.some((r) => r.comment_id === commentId && r.user_id === user.id);
+    if (exists) {
+      setCommentRespects((prev) => prev.filter((r) => !(r.comment_id === commentId && r.user_id === user.id)));
+      await supabase.from('comment_respects').delete().match({ comment_id: commentId, user_id: user.id });
+    } else {
+      setCommentRespects((prev) => [...prev, { comment_id: commentId, user_id: user.id }]);
+      await supabase.from('comment_respects').insert([{ comment_id: commentId, user_id: user.id }]);
+    }
+  }
+
+  async function handleDeletePost(postId) {
+    if (!user) return;
+    if (!window.confirm('DELETE THIS ARCHIVE ENTRY?')) return;
+    const { error } = await supabase.from('posts').delete().match({ id: postId, user_id: user.id });
+    if (error) { alert('DELETE ERROR: ' + error.message); return; }
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    setSelectedPostModal(null);
+  }
+
+  async function handleShareExternal(post) {
+    const shareUrl = `${window.location.origin}/?post=${post.id}`;
+    const shareData = {
+      title: 'NO//SOCIAL',
+      text: post.caption ? `${post.caption} — NO//SOCIAL` : 'Check this entry on NO//SOCIAL',
+      url: shareUrl,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        alert('LINK COPIED TO CLIPBOARD');
+      }
+    } catch (_) {}
+  }
+
+  async function handleShareToDM(post) {
+    if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; }
+    const author = profilesById[post.user_id]?.username || 'anon';
+    const text = `SHARED ENTRY [@${author}]: ${post.caption ? post.caption + ' — ' : ''}${post.media_url}`;
+    const { error } = await supabase.from('messages').insert([{
+      sender_id: user.id, receiver_id: user.id, content: text,
+    }]);
+    if (error) { alert('DM ERROR: ' + error.message); return; }
+    await fetchMessages();
+    setSelectedPostModal(null);
+    setActiveTab('dms');
+  }
+
+  function openUserProfile(userId) {
+    if (!userId) return;
+    setSelectedPostModal(null);
+    setIsEditingProfile(false);
+    setProfileSubTab('posts');
+    setViewingProfileId(user && userId === user.id ? null : userId);
+    setActiveTab('profile');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function fetchSavedPosts(userId) {
@@ -383,14 +481,8 @@ export default function App() {
   async function fetchPosts() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) {
-        alert('FETCH ERROR: ' + error.message);
-        return;
-      }
+      const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false });
+      if (error) { alert('FETCH ERROR: ' + error.message); return; }
       if (data) setPosts(data);
     } catch (err) {
       alert('FETCH CATCH: ' + err.message);
@@ -535,6 +627,14 @@ export default function App() {
   const myPosts = useMemo(() => (user ? posts.filter((p) => p.user_id === user.id) : []), [posts, user]);
   const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
 
+  const activeProfileId = viewingProfileId || user?.id || null;
+  const activeProfile = viewingProfileId ? (profilesById[viewingProfileId] || null) : profile;
+  const isOwnProfile = Boolean(user && activeProfileId === user.id && !viewingProfileId);
+  const activeProfilePosts = useMemo(
+    () => (activeProfileId ? posts.filter((p) => p.user_id === activeProfileId) : []),
+    [posts, activeProfileId]
+  );
+
   async function handleAuth(e) {
     e.preventDefault();
     setAuthError('');
@@ -559,6 +659,7 @@ export default function App() {
   async function handleLogout() {
     await supabase.auth.signOut();
     setProfile(null);
+    setViewingProfileId(null);
     setIsEditingProfile(false);
   }
 
@@ -618,14 +719,173 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function openUserFeed(uname) {
-    setSelectedTag(''); setSelectedUsername(uname); setTagSearch(''); setActiveTab('feed');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
   const displayName = profile?.username || (user ? user.email.split('@')[0] : 'GUEST');
-  const attendedList = Array.isArray(profile?.attended_events) ? profile.attended_events : [];
-  const favBrandsList = Array.isArray(profile?.favorite_brands) ? profile.favorite_brands : [];
+  const activeDisplayName = activeProfile?.username || (isOwnProfile ? displayName : 'USER');
+  const activeAttendedList = Array.isArray(activeProfile?.attended_events) ? activeProfile.attended_events : [];
+  const activeFavBrandsList = Array.isArray(activeProfile?.favorite_brands) ? activeProfile.favorite_brands : [];
+
+  function renderPostCard(post, { compact = false } = {}) {
+    const isRespected = respectedIds.includes(post.id);
+    const isSaved = savedPostIds.includes(post.id);
+    const authorProfile = profilesById[post.user_id];
+    const authorName = authorProfile?.username || 'anon';
+    const postComments = comments.filter((c) => c.post_id === post.id);
+    const isOwner = Boolean(user && post.user_id === user.id);
+
+    return (
+      <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
+        <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
+          <button
+            type="button"
+            onClick={() => openUserProfile(post.user_id)}
+            className="flex items-center gap-2 hover:underline"
+          >
+            {authorProfile?.avatar_url ? (
+              <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
+            ) : (
+              <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">
+                {authorName[0].toUpperCase()}
+              </div>
+            )}
+            <span className="text-[11px] font-bold tracking-widest uppercase">@{authorName}</span>
+          </button>
+
+          {user && post.user_id !== user.id && (
+            <button
+              type="button"
+              onClick={() => toggleFollow(post.user_id)}
+              className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition ${
+                myFollowingIds.includes(post.user_id)
+                  ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
+                  : 'border-white/30 text-white/70 hover:border-white hover:text-white'
+              }`}
+            >
+              {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
+            </button>
+          )}
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => handleDeletePost(post.id)}
+              className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20"
+            >
+              <Trash2 className="w-2.5 h-2.5" />DELETE
+            </button>
+          )}
+          {post.is_locked && <Lock className="w-3 h-3 text-white/50" />}
+        </div>
+
+        {post.media_type === 'video' ? (
+          <video src={post.media_url} controls className="w-full max-h-[440px] object-cover bg-black" />
+        ) : (
+          <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
+        )}
+
+        <div className="p-3 space-y-2.5">
+          <div className="flex flex-wrap gap-1.5 items-center">
+            {post.archive_tag && (
+              <>
+                <button type="button" onClick={() => openTagFeed(post.archive_tag)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 text-white/90 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                  <Tag className="w-2.5 h-2.5" />{post.archive_tag}
+                </button>
+                <a href={getBrandShopUrl(post.archive_tag)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-1.5 py-0.5 border border-white/20 text-white/60 hover:text-white hover:border-white transition">
+                  <ShoppingBag className="w-2.5 h-2.5" />SHOP ↗
+                </a>
+              </>
+            )}
+            {post.location && (
+              <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/20 text-white/70">
+                <MapPin className="w-2.5 h-2.5" />{post.location}
+              </span>
+            )}
+            {post.event_tag && (
+              <button
+                type="button"
+                onClick={() => { setSelectedPostModal(null); setSelectedCity('Todas'); setEventSearch(post.event_tag); setActiveTab('map'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/35 bg-white/5 text-white hover:bg-[#f4f4f4] hover:text-[#050505] transition"
+              >
+                <Calendar className="w-2.5 h-2.5" />{post.event_tag}
+              </button>
+            )}
+          </div>
+
+          {post.caption && <p className="text-xs text-[#f4f4f4]/90 leading-relaxed">{post.caption}</p>}
+
+          <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
+                <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />{isRespected ? 'RESPECTED' : 'RESPECT'}
+              </button>
+              <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
+                <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={() => handleShareToDM(post)} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
+                <Send className="w-2.5 h-2.5" />DM
+              </button>
+              <button type="button" onClick={() => handleShareExternal(post)} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
+                <Share2 className="w-2.5 h-2.5" />SHARE
+              </button>
+            </div>
+          </div>
+
+          {/* SECCIÓN DE COMENTARIOS */}
+          <div className="pt-2.5 mt-1 border-t border-white/15 space-y-2">
+            <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">
+              COMMENTS [{postComments.length}]
+            </div>
+
+            {postComments.length > 0 && (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {postComments.map((c) => {
+                  const cAuthor = profilesById[c.user_id]?.username || 'anon';
+                  const cRespectCount = commentRespects.filter((r) => r.comment_id === c.id).length;
+                  const cRespectedByMe = Boolean(user && commentRespects.some((r) => r.comment_id === c.id && r.user_id === user.id));
+                  return (
+                    <div key={c.id} className="bg-[#050505] border border-white/10 px-2.5 py-1.5 flex items-start justify-between gap-2">
+                      <div className="text-[11px] leading-snug min-w-0">
+                        <button type="button" onClick={() => openUserProfile(c.user_id)} className="font-bold uppercase tracking-wider hover:underline mr-1.5">
+                          @{cAuthor}
+                        </button>
+                        <span className="text-white/85 break-words">{c.content}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleCommentRespect(c.id)}
+                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] border transition ${
+                          cRespectedByMe ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/20 text-white/60 hover:text-white'
+                        }`}
+                      >
+                        <Heart className={`w-2.5 h-2.5 ${cRespectedByMe ? 'fill-current' : ''}`} />
+                        <span>{cRespectCount}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {!compact && (
+              <form onSubmit={(e) => handleAddComment(e, post.id)} className="flex gap-1.5">
+                <input
+                  type="text"
+                  placeholder={user ? 'WRITE COMMENT...' : 'LOGIN TO COMMENT'}
+                  disabled={!user}
+                  value={newCommentText}
+                  onChange={(e) => setNewCommentText(e.target.value)}
+                  className="flex-1 bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-white"
+                />
+                <button type="submit" disabled={!user} className="px-3 py-1.5 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-widest disabled:opacity-30">
+                  POST
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#f4f4f4] flex flex-col font-mono selection:bg-[#f4f4f4] selection:text-[#050505]">
@@ -635,7 +895,7 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-[#050505] border-b border-white/25">
         <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
           <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
+            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setTagSearch(''); setViewingProfileId(null); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase">
               NO//SOCIAL
             </button>
             <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">
@@ -711,7 +971,7 @@ export default function App() {
                     <div className="p-2 space-y-1">
                       <div className="text-[9px] uppercase tracking-[0.2em] text-white/40 px-1">USERS</div>
                       {matchedUsers.map((u) => (
-                        <button key={u.id} type="button" onClick={() => openUserFeed(u.username)} className="w-full flex items-center gap-2 px-1.5 py-1.5 text-left text-[11px] uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                        <button key={u.id} type="button" onClick={() => openUserProfile(u.id)} className="w-full flex items-center gap-2 px-1.5 py-1.5 text-left text-[11px] uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition">
                           {u.avatar_url ? (
                             <img src={u.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/20 grayscale" />
                           ) : (
@@ -784,89 +1044,7 @@ export default function App() {
                 )}
               </div>
             ) : (
-              filteredPosts.map((post) => {
-                const isRespected = respectedIds.includes(post.id);
-                const isSaved = savedPostIds.includes(post.id);
-                const authorProfile = post.profiles || profilesById[post.user_id];
-                const authorName = authorProfile?.username || 'anon';
-                return (
-                  <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
-                    <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
-                      <button type="button" onClick={() => authorProfile?.username && openUserFeed(authorProfile.username)} className="flex items-center gap-2 hover:underline">
-                        {authorProfile?.avatar_url ? (
-                          <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale" />
-                        ) : (
-                          <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold">
-                            {authorName[0].toUpperCase()}
-                          </div>
-                        )}
-                        <span className="text-[11px] font-bold tracking-widest uppercase">@{authorName}</span>
-                      </button>
-
-                      {user && post.user_id !== user.id && (
-                        <button
-                          type="button"
-                          onClick={() => toggleFollow(post.user_id)}
-                          className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition ${
-                            myFollowingIds.includes(post.user_id)
-                              ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
-                              : 'border-white/30 text-white/70 hover:border-white hover:text-white'
-                          }`}
-                        >
-                          {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
-                        </button>
-                      )}
-                      {post.is_locked && <Lock className={`w-3 h-3 text-white/50 ${user && post.user_id !== user.id ? '' : 'ml-auto'}`} />}
-                    </div>
-
-                    {post.media_type === 'video' ? (
-                      <video src={post.media_url} controls className="w-full max-h-[440px] object-cover bg-black" />
-                    ) : (
-                      <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
-                    )}
-
-                    <div className="p-3 space-y-2.5">
-                      <div className="flex flex-wrap gap-1.5 items-center">
-                        {post.archive_tag && (
-                          <>
-                            <button type="button" onClick={() => openTagFeed(post.archive_tag)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 text-white/90 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
-                              <Tag className="w-2.5 h-2.5" />{post.archive_tag}
-                            </button>
-                            <a href={getBrandShopUrl(post.archive_tag)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-1.5 py-0.5 border border-white/20 text-white/60 hover:text-white hover:border-white transition">
-                              <ShoppingBag className="w-2.5 h-2.5" />SHOP ↗
-                            </a>
-                          </>
-                        )}
-                        {post.location && (
-                          <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/20 text-white/70">
-                            <MapPin className="w-2.5 h-2.5" />{post.location}
-                          </span>
-                        )}
-                        {post.event_tag && (
-                          <button
-                            type="button"
-                            onClick={() => { setSelectedCity('Todas'); setEventSearch(post.event_tag); setActiveTab('map'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                            className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/35 bg-white/5 text-white hover:bg-[#f4f4f4] hover:text-[#050505] transition"
-                          >
-                            <Calendar className="w-2.5 h-2.5" />{post.event_tag}
-                          </button>
-                        )}
-                      </div>
-
-                      {post.caption && <p className="text-xs text-[#f4f4f4]/90 leading-relaxed">{post.caption}</p>}
-
-                      <div className="pt-1 flex items-center justify-between gap-2">
-                        <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
-                          <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />{isRespected ? 'RESPECTED' : 'RESPECT'}
-                        </button>
-                        <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
-                          <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })
+              filteredPosts.map((post) => renderPostCard(post))
             )}
           </div>
         )}
@@ -920,7 +1098,7 @@ export default function App() {
                 <p className="text-center text-[11px] tracking-widest uppercase text-white/40 py-8">NO EVENTS FOUND</p>
               ) : (
                 filteredEvents.map((ev) => {
-                  const hasAttended = attendedList.includes(ev.title);
+                  const hasAttended = activeAttendedList.includes(ev.title);
                   return (
                     <div key={ev.id} className="border border-white/20 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
                       <div className="space-y-1">
@@ -1010,7 +1188,7 @@ export default function App() {
                 <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">NO MESSAGES</p>
               ) : (
                 messages.map((msg) => (
-                  <div key={msg.id} className={`text-xs p-2 max-w-[80%] border ${user && msg.sender_id === user.id ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>{msg.content}</div>
+                  <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${user && msg.sender_id === user.id ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>{msg.content}</div>
                 ))
               )}
             </div>
@@ -1021,41 +1199,69 @@ export default function App() {
           </div>
         )}
 
-        {/* PROFILE */}
+        {/* PROFILE (PROPIO O DE OTRO USUARIO) */}
         {activeTab === 'profile' && (
           <div className="space-y-5">
-            {user ? (
+            {viewingProfileId && (
+              <button
+                type="button"
+                onClick={() => setViewingProfileId(null)}
+                className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]"
+              >
+                <ArrowLeft className="w-3 h-3" />BACK TO MY PROFILE
+              </button>
+            )}
+
+            {activeProfileId ? (
               <>
                 <div className="border border-white/25 p-5 space-y-4 bg-[#0a0a0a]">
                   <div className="flex items-start gap-4">
-                    <label className="relative shrink-0 cursor-pointer group">
-                      {profile?.avatar_url ? (
-                        <img src={profile.avatar_url} alt="avatar" className="w-16 h-16 object-cover border border-white/40 grayscale" />
+                    <label className={`relative shrink-0 group ${isOwnProfile ? 'cursor-pointer' : ''}`}>
+                      {activeProfile?.avatar_url ? (
+                        <img src={activeProfile.avatar_url} alt="avatar" className="w-16 h-16 object-cover border border-white/40 grayscale" />
                       ) : (
-                        <div className="w-16 h-16 bg-white/5 border border-white/30 flex items-center justify-center text-xl font-bold">{displayName[0]?.toUpperCase()}</div>
+                        <div className="w-16 h-16 bg-white/5 border border-white/30 flex items-center justify-center text-xl font-bold">{activeDisplayName[0]?.toUpperCase()}</div>
                       )}
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
-                        <Camera className="w-4 h-4 text-white" />
-                      </div>
-                      <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={uploadingAvatar} />
+                      {isOwnProfile && (
+                        <>
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                            <Camera className="w-4 h-4 text-white" />
+                          </div>
+                          <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} disabled={uploadingAvatar} />
+                        </>
+                      )}
                     </label>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="text-sm font-black uppercase tracking-widest truncate">@{displayName}</h2>
-                        <button onClick={() => setIsEditingProfile(!isEditingProfile)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
-                          <Edit3 className="w-2.5 h-2.5" />{isEditingProfile ? 'CANCEL' : 'EDIT'}
-                        </button>
+                        <h2 className="text-sm font-black uppercase tracking-widest truncate">@{activeDisplayName}</h2>
+                        {isOwnProfile ? (
+                          <button onClick={() => setIsEditingProfile(!isEditingProfile)} className="shrink-0 inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
+                            <Edit3 className="w-2.5 h-2.5" />{isEditingProfile ? 'CANCEL' : 'EDIT'}
+                          </button>
+                        ) : user && (
+                          <button
+                            type="button"
+                            onClick={() => toggleFollow(activeProfileId)}
+                            className={`shrink-0 px-2.5 py-1 text-[9px] uppercase tracking-widest border transition ${
+                              myFollowingIds.includes(activeProfileId)
+                                ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
+                                : 'border-white/30 text-white/80 hover:border-white'
+                            }`}
+                          >
+                            {myFollowingIds.includes(activeProfileId) ? 'FOLLOWING' : 'FOLLOW'}
+                          </button>
+                        )}
                       </div>
-                      <p className="text-[10px] text-white/45 truncate mt-0.5">{user.email}</p>
-                      {profile?.member_number && (
+
+                      {activeProfile?.member_number && (
                         <div className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 text-[9px] uppercase tracking-[0.2em] border border-white/40 bg-white/5 text-[#f4f4f4]">
                           <span className="w-1.5 h-1.5 bg-[#f4f4f4]"></span>
-                          <span>MEMBER #{String(profile.member_number).padStart(3, '0')} / {String(totalMembers || profile.member_number).padStart(3, '0')}</span>
+                          <span>MEMBER #{String(activeProfile.member_number).padStart(3, '0')} / {String(totalMembers || activeProfile.member_number).padStart(3, '0')}</span>
                         </div>
                       )}
                       <div className="flex items-center gap-4 mt-2 text-[10px] uppercase tracking-widest text-white/75">
-                        <span><strong>{getFollowerCount(user.id)}</strong> FOLLOWERS</span>
-                        <span><strong>{getFollowingCount(user.id)}</strong> FOLLOWING</span>
+                        <span><strong>{getFollowerCount(activeProfileId)}</strong> FOLLOWERS</span>
+                        <span><strong>{getFollowingCount(activeProfileId)}</strong> FOLLOWING</span>
                       </div>
                     </div>
                   </div>
@@ -1064,23 +1270,23 @@ export default function App() {
 
                   {!isEditingProfile ? (
                     <div className="space-y-3 pt-1">
-                      {profile?.bio && <p className="text-xs text-white/85 whitespace-pre-line">{profile.bio}</p>}
+                      {activeProfile?.bio && <p className="text-xs text-white/85 whitespace-pre-line">{activeProfile.bio}</p>}
 
-                      {profile?.now_playing && (
-                        <a href={`https://open.spotify.com/search/${encodeURIComponent(profile.now_playing)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 text-[11px] px-3 py-2 border border-white/25 bg-[#050505] hover:border-white transition uppercase tracking-wider">
+                      {activeProfile?.now_playing && (
+                        <a href={`https://open.spotify.com/search/${encodeURIComponent(activeProfile.now_playing)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 text-[11px] px-3 py-2 border border-white/25 bg-[#050505] hover:border-white transition uppercase tracking-wider">
                           <div className="flex items-center gap-2 min-w-0">
                             <Music className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">{profile.now_playing}</span>
+                            <span className="truncate">{activeProfile.now_playing}</span>
                           </div>
                           <ExternalLink className="w-3 h-3 text-white/50 shrink-0" />
                         </a>
                       )}
 
-                      {favBrandsList.length > 0 && (
+                      {activeFavBrandsList.length > 0 && (
                         <div className="space-y-1.5">
                           <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">TOP 3 ARCHIVE BRANDS</div>
                           <div className="flex flex-wrap gap-1.5">
-                            {favBrandsList.map((brand, i) => (
+                            {activeFavBrandsList.map((brand, i) => (
                               <button key={`${brand}-${i}`} type="button" onClick={() => openTagFeed(brand)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505]">
                                 <Tag className="w-2.5 h-2.5" />{brand}
                               </button>
@@ -1089,11 +1295,11 @@ export default function App() {
                         </div>
                       )}
 
-                      {attendedList.length > 0 && (
+                      {activeAttendedList.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">ATTENDED EVENTS [{attendedList.length}]</div>
+                          <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">ATTENDED EVENTS [{activeAttendedList.length}]</div>
                           <div className="flex flex-wrap gap-1.5">
-                            {attendedList.map((evTitle) => (
+                            {activeAttendedList.map((evTitle) => (
                               <span key={evTitle} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider px-2 py-0.5 border border-white/25 bg-white/5">
                                 <Check className="w-2.5 h-2.5" />{evTitle}
                               </span>
@@ -1149,24 +1355,28 @@ export default function App() {
                     </form>
                   )}
 
-                  <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-2 border border-white/25 text-[10px] uppercase tracking-[0.2em] hover:bg-white/10">
-                    <LogOut className="w-3.5 h-3.5" />LOGOUT
-                  </button>
+                  {isOwnProfile && (
+                    <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 py-2 border border-white/25 text-[10px] uppercase tracking-[0.2em] hover:bg-white/10">
+                      <LogOut className="w-3.5 h-3.5" />LOGOUT
+                    </button>
+                  )}
                 </div>
 
                 {/* PESTAÑAS POSTS / SAVED */}
                 <div className="space-y-2">
-                  <div className="grid grid-cols-2 border border-white/20">
+                  <div className={`grid ${isOwnProfile ? 'grid-cols-2' : 'grid-cols-1'} border border-white/20`}>
                     <button onClick={() => setProfileSubTab('posts')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition ${profileSubTab === 'posts' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
-                      ARCHIVE [{myPosts.length}]
+                      ARCHIVE [{activeProfilePosts.length}]
                     </button>
-                    <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
-                      SAVED [{savedPostsList.length}]
-                    </button>
+                    {isOwnProfile && (
+                      <button onClick={() => setProfileSubTab('saved')} className={`py-2 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${profileSubTab === 'saved' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
+                        SAVED [{savedPostsList.length}]
+                      </button>
+                    )}
                   </div>
 
                   {(() => {
-                    const list = profileSubTab === 'posts' ? myPosts : savedPostsList;
+                    const list = profileSubTab === 'posts' ? activeProfilePosts : savedPostsList;
                     return list.length === 0 ? (
                       <div className="border border-white/15 p-6 text-center text-[10px] uppercase tracking-widest text-white/40 bg-[#0a0a0a]">
                         {profileSubTab === 'posts' ? 'NO ENTRIES' : 'NO SAVED POSTS'}
@@ -1174,13 +1384,18 @@ export default function App() {
                     ) : (
                       <div className="grid grid-cols-3 gap-px bg-white/15 border border-white/15">
                         {list.map((p) => (
-                          <div key={p.id} className="aspect-square bg-[#050505] overflow-hidden">
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setSelectedPostModal(p)}
+                            className="aspect-square bg-[#050505] overflow-hidden relative group text-left"
+                          >
                             {p.media_type === 'video' ? (
                               <video src={p.media_url} className="w-full h-full object-cover" />
                             ) : (
                               <img src={p.media_url} alt={p.caption || ''} className="w-full h-full object-cover" />
                             )}
-                          </div>
+                          </button>
                         ))}
                       </div>
                     );
@@ -1202,13 +1417,31 @@ export default function App() {
         )}
       </main>
 
+      {/* MODAL DE POST COMPLETO (DESDE ARCHIVE / SAVED) */}
+      {selectedPostModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-md space-y-2 my-auto">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedPostModal(null)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#050505] border border-white/40 text-[10px] uppercase tracking-widest hover:bg-[#f4f4f4] hover:text-[#050505]"
+              >
+                <X className="w-3.5 h-3.5" />CLOSE
+              </button>
+            </div>
+            {renderPostCard(posts.find((p) => p.id === selectedPostModal.id) || selectedPostModal)}
+          </div>
+        </div>
+      )}
+
       <nav className="fixed bottom-0 inset-x-0 bg-[#050505] border-t border-white/25 z-30">
         <div className="max-w-md mx-auto flex justify-around py-3">
-          <button onClick={() => setActiveTab('feed')} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'feed' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><Flame className="w-4 h-4" />Feed</button>
-          <button onClick={() => setActiveTab('map')} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'map' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MapPin className="w-4 h-4" />Mapa</button>
-          <button onClick={() => setActiveTab('upload')} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'upload' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><PlusSquare className="w-4 h-4" />Subir</button>
-          <button onClick={() => setActiveTab('dms')} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'dms' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MessageSquare className="w-4 h-4" />DMs</button>
-          <button onClick={() => setActiveTab('profile')} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'profile' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><User className="w-4 h-4" />Perfil</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('feed'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'feed' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><Flame className="w-4 h-4" />Feed</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('map'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'map' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MapPin className="w-4 h-4" />Mapa</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('upload'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'upload' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><PlusSquare className="w-4 h-4" />Subir</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('dms'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'dms' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MessageSquare className="w-4 h-4" />DMs</button>
+          <button onClick={() => { setViewingProfileId(null); setActiveTab('profile'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'profile' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><User className="w-4 h-4" />Perfil</button>
         </div>
       </nav>
     </div>
