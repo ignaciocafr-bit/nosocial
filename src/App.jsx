@@ -198,9 +198,71 @@ const TRANSLATIONS = {
   },
 };
 
+function VideoPosterThumbnail({ src, alt = '' }) {
+  const [posterUrl, setPosterUrl] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const video = document.createElement('video');
+    video.crossOrigin = 'anonymous';
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = src;
+
+    const captureFrame = () => {
+      if (cancelled) return;
+      try {
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+        if (!w || !h) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        if (!cancelled) setPosterUrl(dataUrl);
+      } catch {
+        // Fallback a <video> si hay restricción CORS
+      }
+    };
+
+    const onLoadedMetadata = () => {
+      const targetTime = Math.min(0.15, (video.duration || 1) * 0.05);
+      video.currentTime = targetTime;
+    };
+
+    video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+    video.addEventListener('seeked', captureFrame, { once: true });
+
+    return () => {
+      cancelled = true;
+      video.removeEventListener('loadedmetadata', onLoadedMetadata);
+      video.removeEventListener('seeked', captureFrame);
+      video.src = '';
+    };
+  }, [src]);
+
+  if (posterUrl) {
+    return <img src={posterUrl} alt={alt} className="w-full h-full object-cover" />;
+  }
+
+  return (
+    <video
+      src={`${src}#t=0.15`}
+      muted
+      playsInline
+      preload="metadata"
+      className="w-full h-full object-cover pointer-events-none"
+    />
+  );
+}
+
 function FeedVideoPlayer({ src, className = 'w-full max-h-[440px] object-cover bg-black', showMuteToggle = true }) {
   const videoRef = useRef(null);
-  const [isMuted, setIsMuted] = useState(true); // Desactivado por defecto
+  const [isMuted, setIsMuted] = useState(true);
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -1413,7 +1475,7 @@ export default function App() {
                           <div className="relative bg-black">
                             {sharedPost.media_type === 'video' ? (
                               <>
-                                <video src={sharedPost.media_url} muted loop playsInline preload="metadata" className="w-full h-36 object-cover" />
+                                <VideoPosterThumbnail src={sharedPost.media_url} alt={sharedPost.caption || ''} />
                                 <span className="absolute top-1.5 right-1.5 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
                               </>
                             ) : (
@@ -1605,7 +1667,7 @@ export default function App() {
                             <button key={p.id} type="button" onClick={() => setSelectedPostModal(p)} className="aspect-square bg-[#050505] overflow-hidden relative group text-left">
                               {p.media_type === 'video' ? (
                                 <>
-                                  <video src={p.media_url} muted loop playsInline preload="metadata" className="w-full h-full object-cover" />
+                                  <VideoPosterThumbnail src={p.media_url} alt={p.caption || ''} />
                                   <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
                                 </>
                               ) : (
