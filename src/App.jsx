@@ -59,15 +59,6 @@ const CYBERPUNK_STYLES = `
   }
 }
 
-@keyframes cp-scan-sweep {
-  0% {
-    transform: translateY(-100%);
-  }
-  100% {
-    transform: translateY(450%);
-  }
-}
-
 @keyframes cp-rgb-pulse {
   0%, 100% {
     text-shadow: -1.5px 0 rgba(0, 240, 255, 0.7), 1.5px 0 rgba(255, 0, 60, 0.7);
@@ -94,43 +85,6 @@ const CYBERPUNK_STYLES = `
   animation: cp-rgb-pulse 0.22s steps(2, end) infinite;
 }
 
-.cp-frame-glitch {
-  position: relative;
-  overflow: hidden;
-}
-
-.cp-frame-glitch::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    transparent 0px,
-    transparent 2px,
-    rgba(255, 255, 255, 0.03) 3px,
-    rgba(255, 255, 255, 0.03) 4px
-  );
-  opacity: 0.75;
-}
-
-.cp-frame-glitch:hover::before {
-  content: "";
-  position: absolute;
-  inset-x: 0;
-  height: 22%;
-  pointer-events: none;
-  z-index: 10;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    rgba(0, 240, 255, 0.16),
-    rgba(255, 0, 60, 0.14),
-    transparent
-  );
-  animation: cp-scan-sweep 0.9s linear infinite;
-}
-
 .cp-btn-cut {
   position: relative;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
@@ -140,10 +94,6 @@ const CYBERPUNK_STYLES = `
 .cp-btn-cut:hover:not(:disabled) {
   animation: cp-glitch-skew 0.38s steps(2, end) 1;
   box-shadow: -2px 0 0 #00f0ff, 2px 0 0 #ff003c;
-}
-
-.cp-mod-flicker {
-  animation: cp-glitch-skew 4.5s steps(2, end) infinite;
 }
 
 .cp-tab-enter {
@@ -417,7 +367,7 @@ function FeedVideoPlayer({ src, className = 'w-full max-h-[440px] object-cover b
   }
 
   return (
-    <div className="relative bg-black cp-frame-glitch">
+    <div className="relative bg-black">
       <video
         ref={videoRef}
         src={src}
@@ -1268,7 +1218,7 @@ export default function App() {
         <div className="px-3 py-2 flex items-center gap-2 border-b border-white/15">
           <button type="button" onClick={() => openUserProfile(post.user_id)} className="flex items-center gap-2 hover:underline min-w-0">
             {authorProfile?.avatar_url ? (
-              <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 grayscale shrink-0" />
+              <img src={authorProfile.avatar_url} alt="" className="w-5 h-5 object-cover border border-white/30 shrink-0" />
             ) : (
               <div className="w-5 h-5 bg-white/10 border border-white/20 flex items-center justify-center text-[9px] font-bold shrink-0">{authorName[0].toUpperCase()}</div>
             )}
@@ -1292,9 +1242,7 @@ export default function App() {
         {post.media_type === 'video' ? (
           <FeedVideoPlayer src={post.media_url} className="w-full max-h-[440px] object-cover bg-black" />
         ) : (
-          <div className="cp-frame-glitch bg-black">
-            <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
-          </div>
+          <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
         )}
 
         <div className="p-3 space-y-2.5">
@@ -1387,7 +1335,7 @@ export default function App() {
               NO//SOCIAL
             </button>
             <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">INDEX.01</span>
-            {isModerator && <span className="text-[9px] px-1.5 py-0.5 border border-red-500/50 bg-red-500/15 text-red-300 tracking-widest uppercase cp-mod-flicker">MOD</span>}
+            {isModerator && <span className="text-[9px] px-1.5 py-0.5 border border-red-500/50 bg-red-500/15 text-red-300 tracking-widest uppercase">MOD</span>}
           </div>
           <div className="flex items-center gap-2 text-[10px] tracking-widest text-white/60 uppercase">
             <span>@{displayName}</span>
@@ -1565,7 +1513,7 @@ export default function App() {
                 <button key={city} onClick={() => setSelectedCity(city)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedCity === city ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/20 text-white/60 hover:border-white hover:text-white'}`}>{city}</button>
               ))}
             </div>
-            <div ref={mapContainerRef} style={{ filter: 'grayscale(100%) invert(100%) contrast(120%)' }} className="w-full h-72 border border-white/25 bg-[#0a0a0a] z-0 cp-frame-glitch" />
+            <div ref={mapContainerRef} style={{ filter: 'grayscale(100%) invert(100%) contrast(120%)' }} className="w-full h-72 border border-white/25 bg-[#0a0a0a] z-0" />
             <div className="space-y-2">
               {filteredEvents.map((ev) => {
                 const hasAttended = activeAttendedList.includes(ev.title);
@@ -1601,7 +1549,7 @@ export default function App() {
               <input type="file" accept="image/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
             </label>
             {file && previewUrl && (
-              <div className="border border-white/20 bg-black overflow-hidden cp-frame-glitch">
+              <div className="border border-white/20 bg-black overflow-hidden">
                 {file.type.startsWith('video') ? <FeedVideoPlayer src={previewUrl} className="w-full max-h-64 object-cover" /> : <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />}
               </div>
             )}
@@ -1715,7 +1663,7 @@ export default function App() {
                   <div className="flex items-start gap-4">
                     <label className={`relative shrink-0 group ${isOwnProfile ? 'cursor-pointer' : ''}`}>
                       {activeProfile?.avatar_url ? (
-                        <img src={activeProfile.avatar_url} alt="avatar" className="w-16 h-16 object-cover border border-white/40 grayscale" />
+                        <img src={activeProfile.avatar_url} alt="avatar" className="w-16 h-16 object-cover border border-white/40" />
                       ) : (
                         <div className="w-16 h-16 bg-white/5 border border-white/30 flex items-center justify-center text-xl font-bold">{activeDisplayName[0]?.toUpperCase()}</div>
                       )}
@@ -1824,7 +1772,7 @@ export default function App() {
                               const label = `${track.artistName} - ${track.trackName}`;
                               return (
                                 <button key={track.trackId} type="button" onMouseDown={() => { setEditSong(label); setShowSongDropdown(false); }} className="w-full text-left px-2.5 py-2 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2.5 border-b border-white/10 last:border-0">
-                                  <img src={track.artworkUrl60} alt="" className="w-8 h-8 object-cover shrink-0 grayscale" />
+                                  <img src={track.artworkUrl60} alt="" className="w-8 h-8 object-cover shrink-0" />
                                   <div className="min-w-0"><div className="text-[11px] font-bold truncate uppercase">{track.trackName}</div><div className="text-[9px] opacity-60 truncate uppercase">{track.artistName}</div></div>
                                 </button>
                               );
