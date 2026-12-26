@@ -385,8 +385,7 @@ export default function App() {
   async function sendPostToUserDM(post, targetUserId) {
     if (!user) { setSharePostTarget(null); setSelectedPostModal(null); setActiveTab('profile'); return; }
     if (!targetUserId) return;
-    const author = profilesById[post.user_id]?.username || 'anon';
-    const text = `SHARED ENTRY [@${author}]: ${post.caption ? post.caption + ' — ' : ''}${post.media_url}`;
+    const text = `[POST:${post.id}]`;
     const { error } = await supabase.from('messages').insert([{
       sender_id: user.id, receiver_id: targetUserId, content: text,
     }]);
@@ -623,6 +622,12 @@ export default function App() {
     allProfiles.forEach((p) => { map[p.id] = p; });
     return map;
   }, [allProfiles]);
+
+  const postsById = useMemo(() => {
+    const map = {};
+    posts.forEach((p) => { map[p.id] = p; });
+    return map;
+  }, [posts]);
 
   const dmRecipients = useMemo(() => {
     if (!user) return [];
@@ -1268,7 +1273,7 @@ export default function App() {
           </form>
         )}
 
-        {/* DMS (CONVERSACIÓN 1-A-1 CON DESTINATARIO) */}
+        {/* DMS (CONVERSACIÓN 1-A-1 CON DESTINATARIO Y TARJETAS DE POST) */}
         {activeTab === 'dms' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
@@ -1299,7 +1304,7 @@ export default function App() {
               </div>
             )}
 
-            <div className="border border-white/20 p-3 h-72 overflow-y-auto space-y-2 bg-[#0a0a0a]">
+            <div className="border border-white/20 p-3 h-80 overflow-y-auto space-y-2.5 bg-[#0a0a0a]">
               {!user ? (
                 <p className="text-[11px] tracking-widest uppercase text-white/40 text-center py-12">LOGIN FIRST</p>
               ) : dmRecipients.length === 0 ? (
@@ -1309,11 +1314,58 @@ export default function App() {
                   NO MESSAGES WITH @{selectedDmRecipient?.username || 'USER'}
                 </p>
               ) : (
-                activeDmThread.map((msg) => (
-                  <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${msg.sender_id === user.id ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>
-                    {msg.content}
-                  </div>
-                ))
+                activeDmThread.map((msg) => {
+                  const isMine = msg.sender_id === user.id;
+                  const postMatch = typeof msg.content === 'string' ? msg.content.match(/^\[POST:([^\]]+)\]$/) : null;
+                  const sharedPost = postMatch ? postsById[postMatch[1]] : null;
+
+                  if (postMatch) {
+                    if (!sharedPost) {
+                      return (
+                        <div key={msg.id} className={`text-[10px] uppercase tracking-widest p-2 max-w-[85%] border ${isMine ? 'ml-auto bg-[#f4f4f4]/15 border-white/30 text-white/70' : 'bg-[#050505] border-white/20 text-white/50'}`}>
+                          [DELETED OR UNAVAILABLE ENTRY]
+                        </div>
+                      );
+                    }
+                    const spAuthor = profilesById[sharedPost.user_id]?.username || 'anon';
+                    return (
+                      <button
+                        key={msg.id}
+                        type="button"
+                        onClick={() => setSelectedPostModal(sharedPost)}
+                        className={`block w-[78%] text-left border overflow-hidden transition hover:border-white ${isMine ? 'ml-auto border-[#f4f4f4]/70 bg-[#111]' : 'border-white/25 bg-[#050505]'}`}
+                      >
+                        <div className="px-2 py-1 border-b border-white/15 flex items-center justify-between text-[9px] uppercase tracking-widest text-white/75">
+                          <span className="font-bold">@{spAuthor}</span>
+                          <span className="opacity-60">OPEN ↗</span>
+                        </div>
+                        <div className="relative bg-black">
+                          {sharedPost.media_type === 'video' ? (
+                            <>
+                              <video src={sharedPost.media_url} preload="metadata" playsInline className="w-full h-36 object-cover" />
+                              <span className="absolute top-1.5 right-1.5 bg-black/75 p-0.5 border border-white/30">
+                                <Film className="w-3 h-3 text-white" />
+                              </span>
+                            </>
+                          ) : (
+                            <img src={sharedPost.media_url} alt={sharedPost.caption || ''} className="w-full h-36 object-cover" />
+                          )}
+                        </div>
+                        {sharedPost.caption && (
+                          <div className="px-2 py-1.5 text-[10px] text-white/85 truncate">
+                            {sharedPost.caption}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div key={msg.id} className={`text-xs p-2 max-w-[85%] break-words border ${isMine ? 'ml-auto bg-[#f4f4f4] text-[#050505] border-[#f4f4f4]' : 'bg-[#050505] text-[#f4f4f4] border-white/20'}`}>
+                      {msg.content}
+                    </div>
+                  );
+                })
               )}
             </div>
 
@@ -1596,7 +1648,7 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL DE POST COMPLETO (DESDE ARCHIVE / SAVED) */}
+      {/* MODAL DE POST COMPLETO (DESDE ARCHIVE / SAVED / DM) */}
       {selectedPostModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-md space-y-2 my-auto">
