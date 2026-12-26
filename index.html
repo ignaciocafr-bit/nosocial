@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="es">
   <head>
+    <link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="apple-touch-icon" href="/icon.svg" />
+<meta name="theme-color" content="#050505" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="NO//SOCIAL" />
     <meta charset="UTF-8" />
     <meta
       name="viewport"
@@ -21,5 +28,12 @@
   <body class="bg-[#0e0d0c] text-[#ede6db]">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+</script>
   </body>
 </html>
