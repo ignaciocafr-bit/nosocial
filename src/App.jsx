@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Bookmark,
   Calendar,
   Camera,
@@ -180,6 +181,9 @@ const TRANSLATIONS = {
     tabUpload: 'SUBIR',
     tabDms: 'DMS',
     tabProfile: 'PERFIL',
+    alerts: 'ALERTS',
+    noAlerts: 'SIN NOTIFICACIONES',
+    markAllRead: 'MARCAR LEÍDO',
   },
   en: {
     comments: 'COMMENTS',
@@ -219,6 +223,9 @@ const TRANSLATIONS = {
     tabUpload: 'UPLOAD',
     tabDms: 'DMS',
     tabProfile: 'PROFILE',
+    alerts: 'ALERTS',
+    noAlerts: 'NO NOTIFICATIONS',
+    markAllRead: 'MARK READ',
   },
   fr: {
     comments: 'COMMENTS',
@@ -258,6 +265,9 @@ const TRANSLATIONS = {
     tabUpload: 'PUBLIER',
     tabDms: 'DMS',
     tabProfile: 'PROFIL',
+    alerts: 'ALERTS',
+    noAlerts: 'AUCUNE NOTIFICATION',
+    markAllRead: 'TOUT LU',
   },
 };
 
@@ -287,9 +297,7 @@ function VideoPosterThumbnail({ src, alt = '' }) {
         ctx.drawImage(video, 0, 0, w, h);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
         if (!cancelled) setPosterUrl(dataUrl);
-      } catch {
-        // Fallback a <video> si hay restricción CORS
-      }
+      } catch {}
     };
 
     const onLoadedMetadata = () => {
@@ -360,23 +368,13 @@ function FeedVideoPlayer({ src, className = 'w-full max-h-[440px] object-cover b
     setIsMuted(nextMuted);
     if (videoRef.current) {
       videoRef.current.muted = nextMuted;
-      if (!nextMuted) {
-        videoRef.current.play().catch(() => {});
-      }
+      if (!nextMuted) videoRef.current.play().catch(() => {});
     }
   }
 
   return (
     <div className="relative bg-black">
-      <video
-        ref={videoRef}
-        src={src}
-        loop
-        playsInline
-        muted={isMuted}
-        preload="metadata"
-        className={className}
-      />
+      <video ref={videoRef} src={src} loop playsInline muted={isMuted} preload="metadata" className={className} />
       {showMuteToggle && (
         <button
           type="button"
@@ -447,8 +445,18 @@ export default function App() {
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [comments, setComments] = useState([]);
   const [commentRespects, setCommentRespects] = useState([]);
-  const [newCommentText, setNewCommentText] = useState('');
+  const [openCommentsByPost, setOpenCommentsByPost] = useState({});
+  const [commentDraftByPost, setCommentDraftByPost] = useState({});
   const [follows, setFollows] = useState([]);
+
+  const [showAlertsDrawer, setShowAlertsDrawer] = useState(false);
+  const [alertsSeenAt, setAlertsSeenAt] = useState(() => {
+    try {
+      return localStorage.getItem('nosocial_alerts_seen_v1') || '1970-01-01T00:00:00.000Z';
+    } catch {
+      return '1970-01-01T00:00:00.000Z';
+    }
+  });
 
   const [messages, setMessages] = useState([]);
   const [selectedDmUserId, setSelectedDmUserId] = useState('');
@@ -633,7 +641,7 @@ export default function App() {
   }
 
   async function fetchRespects(currentUserId = user?.id) {
-    const { data } = await supabase.from('respects').select('post_id, user_id');
+    const { data } = await supabase.from('respects').select('*');
     if (Array.isArray(data)) {
       setAllRespects(data);
       if (currentUserId) setRespectedIds(data.filter((r) => r.user_id === currentUserId).map((r) => r.post_id));
@@ -657,7 +665,7 @@ export default function App() {
   }
 
   async function fetchFollows() {
-    const { data } = await supabase.from('follows').select('follower_id, following_id');
+    const { data } = await supabase.from('follows').select('*');
     if (Array.isArray(data)) setFollows(data);
   }
 
@@ -762,6 +770,96 @@ export default function App() {
     return d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
   }
 
+  const profilesById = useMemo(() => {
+    const map = {};
+    allProfiles.forEach((p) => { map[p.id] = p; });
+    return map;
+  }, [allProfiles]);
+
+  const postsById = useMemo(() => {
+    const map = {};
+    posts.forEach((p) => { map[p.id] = p; });
+    return map;
+  }, [posts]);
+
+  const notifications = useMemo(() => {
+    if (!user) return [];
+    const items = [];
+    const myPostIds = new Set(posts.filter((p) => p.user_id === user.id).map((p) => p.id));
+
+    allRespects.forEach((r, idx) => {
+      if (r.user_id !== user.id && myPostIds.has(r.post_id)) {
+        const actor = profilesById[r.user_id]?.username || 'anon';
+        items.push({
+          id: `res-${r.post_id}-${r.user_id}-${idx}`,
+          type: 'respect',
+          actorId: r.user_id,
+          actorName: actor,
+          postId: r.post_id,
+          text: `RESPECTED YOUR ENTRY`,
+          createdAt: r.created_at || postsById[r.post_id]?.created_at || '1970-01-01T00:00:00.000Z',
+        });
+      }
+    });
+
+    comments.forEach((c) => {
+      if (c.user_id !== user.id && myPostIds.has(c.post_id)) {
+        const actor = profilesById[c.user_id]?.username || 'anon';
+        items.push({
+          id: `com-${c.id}`,
+          type: 'comment',
+          actorId: c.user_id,
+          actorName: actor,
+          postId: c.post_id,
+          text: `COMMENTED: "${c.content}"`,
+          createdAt: c.created_at || '1970-01-01T00:00:00.000Z',
+        });
+      }
+    });
+
+    follows.forEach((f, idx) => {
+      if (f.following_id === user.id && f.follower_id !== user.id) {
+        const actor = profilesById[f.follower_id]?.username || 'anon';
+        items.push({
+          id: `fol-${f.follower_id}-${idx}`,
+          type: 'follow',
+          actorId: f.follower_id,
+          actorName: actor,
+          text: `STARTED FOLLOWING YOU`,
+          createdAt: f.created_at || '1970-01-01T00:00:00.000Z',
+        });
+      }
+    });
+
+    messages.forEach((m) => {
+      if (m.receiver_id === user.id && m.sender_id !== user.id) {
+        const actor = profilesById[m.sender_id]?.username || 'anon';
+        const isPost = typeof m.content === 'string' && /^\[POST:[^\]]+\]$/.test(m.content);
+        items.push({
+          id: `dm-${m.id}`,
+          type: 'dm',
+          actorId: m.sender_id,
+          actorName: actor,
+          text: isPost ? `SENT AN ARCHIVE ENTRY IN DM` : `DM: "${m.content}"`,
+          createdAt: m.created_at || '1970-01-01T00:00:00.000Z',
+        });
+      }
+    });
+
+    return items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 30);
+  }, [user, posts, allRespects, comments, follows, messages, profilesById, postsById]);
+
+  const unreadAlertsCount = useMemo(() => {
+    const seenTs = new Date(alertsSeenAt).getTime() || 0;
+    return notifications.filter((n) => (new Date(n.createdAt).getTime() || 0) > seenTs).length;
+  }, [notifications, alertsSeenAt]);
+
+  function markAlertsRead() {
+    const nowIso = new Date().toISOString();
+    setAlertsSeenAt(nowIso);
+    try { localStorage.setItem('nosocial_alerts_seen_v1', nowIso); } catch {}
+  }
+
   const myFollowingIds = useMemo(
     () => (user ? follows.filter((f) => f.follower_id === user.id).map((f) => f.following_id) : []),
     [follows, user]
@@ -771,6 +869,7 @@ export default function App() {
   function getFollowingCount(profileId) { return follows.filter((f) => f.follower_id === profileId).length; }
 
   function openUserProfile(targetUserId) {
+    setShowAlertsDrawer(false);
     setSelectedPostModal(null);
     setViewingProfileId(targetUserId === user?.id ? null : targetUserId);
     setProfileSubTab('posts');
@@ -788,7 +887,7 @@ export default function App() {
       if (selectedFollowingUserId === targetUserId) setSelectedFollowingUserId('');
       await supabase.from('follows').delete().match({ follower_id: user.id, following_id: targetUserId });
     } else {
-      setFollows((prev) => [...prev, { follower_id: user.id, following_id: targetUserId }]);
+      setFollows((prev) => [...prev, { follower_id: user.id, following_id: targetUserId, created_at: new Date().toISOString() }]);
       await supabase.from('follows').insert([{ follower_id: user.id, following_id: targetUserId }]);
     }
   }
@@ -834,23 +933,42 @@ export default function App() {
       : supabase.from('posts').delete().match({ id: postId, user_id: user.id });
 
     const { error } = await query;
-    if (error) {
-      alert('DELETE ERROR: ' + error.message);
-      return;
-    }
+    if (error) { alert('DELETE ERROR: ' + error.message); return; }
     setPosts((prev) => prev.filter((p) => p.id !== postId));
     if (selectedPostModal?.id === postId) setSelectedPostModal(null);
   }
 
+  function toggleCommentsDrawer(postId) {
+    setOpenCommentsByPost((prev) => ({ ...prev, [postId]: !prev[postId] }));
+  }
+
   async function handleAddComment(e, postId) {
     e.preventDefault();
-    if (!user || !newCommentText.trim()) return;
+    const draft = (commentDraftByPost[postId] || '').trim();
+    if (!user || !draft) return;
     const { data, error } = await supabase
       .from('comments')
-      .insert([{ post_id: postId, user_id: user.id, content: newCommentText.trim() }])
+      .insert([{ post_id: postId, user_id: user.id, content: draft }])
       .select()
       .single();
-    if (!error && data) { setComments((prev) => [...prev, data]); setNewCommentText(''); }
+    if (!error && data) {
+      setComments((prev) => [...prev, data]);
+      setCommentDraftByPost((prev) => ({ ...prev, [postId]: '' }));
+      setOpenCommentsByPost((prev) => ({ ...prev, [postId]: true }));
+    }
+  }
+
+  async function handleDeleteComment(comment) {
+    const canDelete = Boolean(user && (comment.user_id === user.id || isModerator));
+    if (!canDelete) return;
+    const query = isModerator
+      ? supabase.from('comments').delete().eq('id', comment.id)
+      : supabase.from('comments').delete().match({ id: comment.id, user_id: user.id });
+
+    const { error } = await query;
+    if (error) { alert('COMMENT DELETE ERROR: ' + error.message); return; }
+    setComments((prev) => prev.filter((c) => c.id !== comment.id));
+    setCommentRespects((prev) => prev.filter((r) => r.comment_id !== comment.id));
   }
 
   async function toggleCommentRespect(commentId) {
@@ -945,12 +1063,6 @@ export default function App() {
     return map;
   }, [allRespects]);
 
-  const profilesById = useMemo(() => {
-    const map = {};
-    allProfiles.forEach((p) => { map[p.id] = p; });
-    return map;
-  }, [allProfiles]);
-
   function canViewUserContent(targetUserId, postAuthorMeta = null) {
     if (!targetUserId) return true;
     if (user && targetUserId === user.id) return true;
@@ -1033,12 +1145,6 @@ export default function App() {
     return q ? allAvailableTags.filter((tag) => tag.toLowerCase().includes(q)) : allAvailableTags;
   }, [archiveTag, allAvailableTags]);
 
-  const postsById = useMemo(() => {
-    const map = {};
-    posts.forEach((p) => { map[p.id] = p; });
-    return map;
-  }, [posts]);
-
   const dmRecipients = useMemo(() => (user ? allProfiles.filter((p) => p.id !== user.id) : []), [allProfiles, user]);
   const followingProfiles = useMemo(() => myFollowingIds.map((id) => profilesById[id]).filter(Boolean), [myFollowingIds, profilesById]);
 
@@ -1113,17 +1219,13 @@ export default function App() {
     try {
       if (isSignUp) {
         const chosenUsername = username.trim();
-        if (!chosenUsername) {
-          setAuthError('ESCRIBE UN USERNAME');
-          return;
-        }
+        if (!chosenUsername) { setAuthError('ESCRIBE UN USERNAME'); return; }
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: { data: { username: chosenUsername } },
         });
         if (error) { setAuthError(error.message); return; }
-
         if (data?.user) {
           setUser(data.user);
           await syncUserProfile(data.user, chosenUsername);
@@ -1144,7 +1246,7 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
-    setProfile(null); setViewingProfileId(null); setIsEditingProfile(false); setShowSettingsPanel(false);
+    setProfile(null); setViewingProfileId(null); setIsEditingProfile(false); setShowSettingsPanel(false); setShowAlertsDrawer(false);
   }
 
   async function handleCreatePost(e) {
@@ -1180,7 +1282,7 @@ export default function App() {
       await supabase.from('respects').delete().match({ user_id: user.id, post_id: postId });
     } else {
       setRespectedIds([...respectedIds, postId]);
-      setAllRespects((prev) => [...prev, { user_id: user.id, post_id: postId }]);
+      setAllRespects((prev) => [...prev, { user_id: user.id, post_id: postId, created_at: new Date().toISOString() }]);
       await supabase.from('respects').insert([{ user_id: user.id, post_id: postId }]);
     }
   }
@@ -1211,7 +1313,8 @@ export default function App() {
     const authorProfile = profilesById[post.user_id] || post.profiles;
     const authorName = authorProfile?.username || 'anon';
     const postComments = comments.filter((c) => c.post_id === post.id);
-    const canDelete = Boolean(user && (post.user_id === user.id || isModerator));
+    const isCommentsOpen = Boolean(openCommentsByPost[post.id]);
+    const canDeletePost = Boolean(user && (post.user_id === user.id || isModerator));
 
     return (
       <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
@@ -1231,7 +1334,7 @@ export default function App() {
               {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
             </button>
           )}
-          {canDelete && (
+          {canDeletePost && (
             <button type="button" onClick={() => handleDeletePost(post.id)} className={`${user && post.user_id !== user.id ? '' : 'ml-auto'} inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20 shrink-0`}>
               <Trash2 className="w-2.5 h-2.5" />DELETE
             </button>
@@ -1279,6 +1382,16 @@ export default function App() {
               <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
                 <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
               </button>
+              {!compact && (
+                <button
+                  type="button"
+                  onClick={() => toggleCommentsDrawer(post.id)}
+                  className={`inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.15em] px-2.5 py-1 border transition ${isCommentsOpen ? 'border-[#f4f4f4] bg-white/15 text-white font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}
+                >
+                  <MessageSquare className="w-3 h-3" />
+                  <span>{postComments.length}</span>
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-1.5">
               <button type="button" onClick={() => { if (!user) { setSelectedPostModal(null); setActiveTab('profile'); return; } setSharePostTarget(post); }} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white hover:text-white">
@@ -1290,34 +1403,57 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-2.5 mt-1 border-t border-white/15 space-y-2">
-            <div className="text-[9px] uppercase tracking-[0.2em] text-white/45">{t.comments} [{postComments.length}]</div>
-            {postComments.length > 0 && (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {postComments.map((c) => {
-                  const cAuthor = profilesById[c.user_id]?.username || 'anon';
-                  const cRespectedByMe = Boolean(user && commentRespects.some((r) => r.comment_id === c.id && r.user_id === user.id));
-                  return (
-                    <div key={c.id} className="bg-[#050505] border border-white/10 px-2.5 py-1.5 flex items-start justify-between gap-2">
-                      <div className="text-[11px] leading-snug min-w-0">
-                        <button type="button" onClick={() => openUserProfile(c.user_id)} className="font-bold uppercase tracking-wider hover:underline mr-1.5">@{cAuthor}</button>
-                        <span className="text-white/85 break-words">{c.content}</span>
-                      </div>
-                      <button type="button" onClick={() => toggleCommentRespect(c.id)} className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] border transition ${cRespectedByMe ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/20 text-white/60 hover:text-white'}`}>
-                        <Heart className={`w-2.5 h-2.5 ${cRespectedByMe ? 'fill-current' : ''}`} />
-                      </button>
-                    </div>
-                  );
-                })}
+          {!compact && isCommentsOpen && (
+            <div className="pt-2.5 mt-1 border-t border-white/15 space-y-2 cp-tab-enter">
+              <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.2em] text-white/45">
+                <span>{t.comments} [{postComments.length}]</span>
+                <button type="button" onClick={() => toggleCommentsDrawer(post.id)} className="hover:text-white">{t.close}</button>
               </div>
-            )}
-            {!compact && (
+              {postComments.length > 0 && (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {postComments.map((c) => {
+                    const cAuthor = profilesById[c.user_id]?.username || 'anon';
+                    const cRespectedByMe = Boolean(user && commentRespects.some((r) => r.comment_id === c.id && r.user_id === user.id));
+                    const canDeleteComment = Boolean(user && (c.user_id === user.id || isModerator));
+                    return (
+                      <div key={c.id} className="bg-[#050505] border border-white/10 px-2.5 py-1.5 flex items-start justify-between gap-2">
+                        <div className="text-[11px] leading-snug min-w-0">
+                          <button type="button" onClick={() => openUserProfile(c.user_id)} className="font-bold uppercase tracking-wider hover:underline mr-1.5">@{cAuthor}</button>
+                          <span className="text-white/85 break-words">{c.content}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button type="button" onClick={() => toggleCommentRespect(c.id)} className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] border transition ${cRespectedByMe ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/20 text-white/60 hover:text-white'}`}>
+                            <Heart className={`w-2.5 h-2.5 ${cRespectedByMe ? 'fill-current' : ''}`} />
+                          </button>
+                          {canDeleteComment && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(c)}
+                              aria-label="Eliminar comentario"
+                              className="inline-flex items-center px-1.5 py-0.5 text-[9px] border border-red-500/35 text-red-400 hover:bg-red-500/20 transition"
+                            >
+                              <Trash2 className="w-2.5 h-2.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <form onSubmit={(e) => handleAddComment(e, post.id)} className="flex gap-1.5">
-                <input type="text" placeholder={user ? t.writeComment : t.loginComment} disabled={!user} value={newCommentText} onChange={(e) => setNewCommentText(e.target.value)} className="flex-1 bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-white" />
+                <input
+                  type="text"
+                  placeholder={user ? t.writeComment : t.loginComment}
+                  disabled={!user}
+                  value={commentDraftByPost[post.id] || ''}
+                  onChange={(e) => setCommentDraftByPost((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                  className="flex-1 bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-white"
+                />
                 <button type="submit" disabled={!user} className="px-3 py-1.5 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-widest disabled:opacity-30 cp-btn-cut">POST</button>
               </form>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </article>
     );
@@ -1331,13 +1467,30 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-[#050505] border-b border-white/25">
         <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
           <div className="flex items-center gap-2">
-            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setSelectedFollowingUserId(''); setTagSearch(''); setLocationFilter(''); setViewingProfileId(null); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase cp-brand-glitch">
+            <button onClick={() => { setSelectedTag(''); setSelectedUsername(''); setSelectedFollowingUserId(''); setTagSearch(''); setLocationFilter(''); setViewingProfileId(null); setShowAlertsDrawer(false); setActiveTab('feed'); }} className="text-base font-black tracking-[0.25em] uppercase cp-brand-glitch">
               NO//SOCIAL
             </button>
             <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">INDEX.01</span>
             {isModerator && <span className="text-[9px] px-1.5 py-0.5 border border-red-500/50 bg-red-500/15 text-red-300 tracking-widest uppercase">MOD</span>}
           </div>
-          <div className="flex items-center gap-2 text-[10px] tracking-widest text-white/60 uppercase">
+          <div className="flex items-center gap-2.5 text-[10px] tracking-widest text-white/60 uppercase">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !showAlertsDrawer;
+                setShowAlertsDrawer(next);
+                if (next && user) markAlertsRead();
+              }}
+              aria-label="Notificaciones"
+              className={`relative inline-flex items-center gap-1 px-2 py-0.5 border transition ${showAlertsDrawer ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/25 text-white/80 hover:border-white'}`}
+            >
+              <Bell className="w-3 h-3" />
+              {unreadAlertsCount > 0 && (
+                <span className="px-1 bg-red-500 text-white text-[8px] font-bold leading-tight">
+                  {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+                </span>
+              )}
+            </button>
             <span>@{displayName}</span>
           </div>
         </div>
@@ -1360,6 +1513,56 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {showAlertsDrawer && (
+          <div className="border-t border-white/20 bg-[#070707] px-4 py-3 max-h-72 overflow-y-auto cp-tab-enter">
+            <div className="max-w-md mx-auto space-y-2">
+              <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.2em] text-white/60 border-b border-white/10 pb-1.5">
+                <span className="font-bold text-white">{t.alerts} [{notifications.length}]</span>
+                <div className="flex items-center gap-3">
+                  {user && notifications.length > 0 && (
+                    <button type="button" onClick={markAlertsRead} className="hover:text-white underline">{t.markAllRead}</button>
+                  )}
+                  <button type="button" onClick={() => setShowAlertsDrawer(false)} className="hover:text-white">{t.close}</button>
+                </div>
+              </div>
+              {!user ? (
+                <p className="text-[10px] uppercase tracking-widest text-white/45 py-4 text-center">{t.loginRequired}</p>
+              ) : notifications.length === 0 ? (
+                <p className="text-[10px] uppercase tracking-widest text-white/45 py-4 text-center">{t.noAlerts}</p>
+              ) : (
+                <div className="divide-y divide-white/10">
+                  {notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        setShowAlertsDrawer(false);
+                        if (n.type === 'dm') {
+                          setSelectedDmUserId(n.actorId);
+                          setActiveTab('dms');
+                        } else if (n.type === 'follow') {
+                          openUserProfile(n.actorId);
+                        } else if (n.postId && postsById[n.postId]) {
+                          setSelectedPostModal(postsById[n.postId]);
+                        }
+                      }}
+                      className="w-full py-2 text-left flex items-start justify-between gap-2 hover:bg-white/5 px-1.5 transition"
+                    >
+                      <div className="text-[10px] leading-snug min-w-0">
+                        <span className="font-bold uppercase text-white mr-1.5">@{n.actorName}</span>
+                        <span className="text-white/75 break-words">{n.text}</span>
+                      </div>
+                      {n.createdAt && (
+                        <span className="text-[8px] text-white/40 uppercase shrink-0">{formatPostDate(n.createdAt)}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       <main key={activeTab} className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24 cp-tab-enter">
@@ -1884,11 +2087,11 @@ export default function App() {
 
       <nav className="fixed bottom-0 inset-x-0 bg-[#050505] border-t border-white/25 z-30">
         <div className="max-w-md mx-auto flex justify-around py-3">
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('feed'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'feed' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><Flame className="w-4 h-4" />{t.tabFeed}</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('map'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'map' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MapPin className="w-4 h-4" />{t.tabMap}</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('upload'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'upload' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><PlusSquare className="w-4 h-4" />{t.tabUpload}</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('dms'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'dms' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MessageSquare className="w-4 h-4" />{t.tabDms}</button>
-          <button onClick={() => { setViewingProfileId(null); setActiveTab('profile'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'profile' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><User className="w-4 h-4" />{t.tabProfile}</button>
+          <button onClick={() => { setViewingProfileId(null); setShowAlertsDrawer(false); setActiveTab('feed'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'feed' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><Flame className="w-4 h-4" />{t.tabFeed}</button>
+          <button onClick={() => { setViewingProfileId(null); setShowAlertsDrawer(false); setActiveTab('map'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'map' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MapPin className="w-4 h-4" />{t.tabMap}</button>
+          <button onClick={() => { setViewingProfileId(null); setShowAlertsDrawer(false); setActiveTab('upload'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'upload' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><PlusSquare className="w-4 h-4" />{t.tabUpload}</button>
+          <button onClick={() => { setViewingProfileId(null); setShowAlertsDrawer(false); setActiveTab('dms'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'dms' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><MessageSquare className="w-4 h-4" />{t.tabDms}</button>
+          <button onClick={() => { setViewingProfileId(null); setShowAlertsDrawer(false); setActiveTab('profile'); }} className={`flex flex-col items-center gap-1 text-[9px] tracking-widest uppercase ${activeTab === 'profile' ? 'text-[#f4f4f4] font-bold' : 'text-white/40'}`}><User className="w-4 h-4" />{t.tabProfile}</button>
         </div>
       </nav>
     </div>
