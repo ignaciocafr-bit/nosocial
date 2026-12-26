@@ -22,6 +22,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [totalMembers, setTotalMembers] = useState(0);
 
   // Estado para Login / Registro
   const [email, setEmail] = useState('');
@@ -78,6 +79,11 @@ export default function App() {
       if (!error && data) {
         setProfile(data);
       }
+
+      const { count } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true });
+      if (count !== null) setTotalMembers(count);
     } catch (err) {
       console.error('Error cargando perfil:', err);
     }
@@ -135,7 +141,7 @@ export default function App() {
             now_playing: 'Offline',
           },
         ]);
-        setProfile({ username: chosenUsername });
+        await fetchProfile(data.user.id);
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -444,12 +450,20 @@ export default function App() {
           <div className="space-y-4">
             {user ? (
               <div className="border border-white/10 rounded-lg p-5 space-y-4 bg-white/[0.02]">
-                <div className="flex items-center justify-between">
+                <div className="flex items-start justify-between">
                   <div>
                     <h2 className="text-base font-bold">
                       @{displayName}
                     </h2>
                     <p className="text-xs text-white/50">{user.email}</p>
+                    {profile?.member_number && (
+                      <div className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 text-[10px] uppercase tracking-widest border border-white/25 bg-white/5 text-[#ede6db] rounded-sm">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        <span>
+                          MEMBER #{String(profile.member_number).padStart(3, '0')} / {String(totalMembers || profile.member_number).padStart(3, '0')}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <Check className="w-5 h-5 text-emerald-400" />
                 </div>
