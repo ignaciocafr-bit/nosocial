@@ -37,6 +37,7 @@ import { supabase } from './supabaseClient';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const LANG_STORAGE_KEY = 'nosocial_lang_v1';
+const MOD_HANDLE = 'nosocial';
 
 const DEFAULT_ARCHIVE_BRANDS = [
   'Rick Owens', 'Rick Owens DRKSHDW', 'Maison Margiela', 'MM6 Maison Margiela',
@@ -430,6 +431,11 @@ export default function App() {
 
   const currentStation = RADIO_STATIONS[stationIndex] || RADIO_STATIONS[0];
 
+  const isModerator = useMemo(() => {
+    const uname = (profile?.username || user?.email?.split('@')[0] || '').toLowerCase();
+    return uname === MOD_HANDLE;
+  }, [profile, user]);
+
   useEffect(() => {
     if (!profile) return;
     setEditBio(profile.bio || '');
@@ -701,8 +707,20 @@ export default function App() {
   }
 
   async function handleDeletePost(postId) {
-    if (!user || !window.confirm('DELETE THIS ARCHIVE ENTRY?')) return;
-    await supabase.from('posts').delete().match({ id: postId, user_id: user.id });
+    const targetPost = posts.find((p) => p.id === postId);
+    const canDelete = Boolean(user && (targetPost?.user_id === user.id || isModerator));
+    if (!canDelete) return;
+    if (!window.confirm(isModerator && targetPost?.user_id !== user.id ? 'MOD // DELETE THIS ENTRY FROM ANOTHER ACCOUNT?' : 'DELETE THIS ARCHIVE ENTRY?')) return;
+
+    const query = isModerator
+      ? supabase.from('posts').delete().eq('id', postId)
+      : supabase.from('posts').delete().match({ id: postId, user_id: user.id });
+
+    const { error } = await query;
+    if (error) {
+      alert('DELETE ERROR: ' + error.message);
+      return;
+    }
     setPosts((prev) => prev.filter((p) => p.id !== postId));
     if (selectedPostModal?.id === postId) setSelectedPostModal(null);
   }
@@ -1062,7 +1080,7 @@ export default function App() {
     const authorProfile = profilesById[post.user_id] || post.profiles;
     const authorName = authorProfile?.username || 'anon';
     const postComments = comments.filter((c) => c.post_id === post.id);
-    const isOwner = Boolean(user && post.user_id === user.id);
+    const canDelete = Boolean(user && (post.user_id === user.id || isModerator));
 
     return (
       <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
@@ -1082,8 +1100,8 @@ export default function App() {
               {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
             </button>
           )}
-          {isOwner && (
-            <button type="button" onClick={() => handleDeletePost(post.id)} className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20 shrink-0">
+          {canDelete && (
+            <button type="button" onClick={() => handleDeletePost(post.id)} className={`${user && post.user_id !== user.id ? '' : 'ml-auto'} inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase tracking-widest border border-red-500/40 text-red-400 hover:bg-red-500/20 shrink-0`}>
               <Trash2 className="w-2.5 h-2.5" />DELETE
             </button>
           )}
@@ -1185,6 +1203,7 @@ export default function App() {
               NO//SOCIAL
             </button>
             <span className="text-[9px] px-1.5 py-0.5 border border-white/30 text-white/70 tracking-widest uppercase">INDEX.01</span>
+            {isModerator && <span className="text-[9px] px-1.5 py-0.5 border border-red-500/50 bg-red-500/15 text-red-300 tracking-widest uppercase">MOD</span>}
           </div>
           <div className="flex items-center gap-2 text-[10px] tracking-widest text-white/60 uppercase">
             <span>@{displayName}</span>
