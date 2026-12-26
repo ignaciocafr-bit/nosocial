@@ -13,49 +13,6 @@ const RADIO_STATIONS = [
   { id: 'rinse', name: 'RINSE FM // UK', url: 'https://admin.stream.rinse.fm/proxy/rinse_uk/stream' },
 ];
 
-const CURATED_POSTS = [
-  {
-    id: 'curated-1',
-    media_url: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=900&q=80',
-    media_type: 'image',
-    caption: '04:30 AM // STROBE & CONCRETE. NO FLASH ALLOWED.',
-    archive_tag: 'Rick Owens',
-    location: 'BERLIN',
-    event_tag: 'TRESOR // VAULT',
-    profiles: { username: 'archive.sys', avatar_url: null },
-  },
-  {
-    id: 'curated-2',
-    media_url: 'https://images.unsplash.com/photo-1551488831-00ddcb6c6bd3?auto=format&fit=crop&w=900&q=80',
-    media_type: 'image',
-    caption: 'HEAVY LEATHER / INDUSTRIAL SILHOUETTE. AW ARCHIVE.',
-    archive_tag: 'Maison Margiela',
-    location: 'PARIS',
-    event_tag: 'RAVE // 002',
-    profiles: { username: 'archive.sys', avatar_url: null },
-  },
-  {
-    id: 'curated-3',
-    media_url: 'https://images.unsplash.com/photo-1571266028243-d220c6a2b9a5?auto=format&fit=crop&w=900&q=80',
-    media_type: 'image',
-    caption: 'WAREHOUSE SOUND SYSTEM // 145 BPM INDUSTRIAL TECHNO.',
-    archive_tag: 'Balenciaga',
-    location: 'MADRID',
-    event_tag: 'MONDO // INDEX',
-    profiles: { username: 'archive.sys', avatar_url: null },
-  },
-  {
-    id: 'curated-4',
-    media_url: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=900&q=80',
-    media_type: 'image',
-    caption: 'MONOCHROME / DISTRESSED TEXTURES. NIGHT UNIFORM.',
-    archive_tag: 'Enfants Riches Déprimés',
-    location: 'LONDON',
-    event_tag: 'NTS // LATE',
-    profiles: { username: 'archive.sys', avatar_url: null },
-  },
-];
-
 const BRAND_LINKS = {
   'Rick Owens': 'https://www.rickowens.eu',
   'Rick Owens DRKSHDW': 'https://www.rickowens.eu',
@@ -285,7 +242,7 @@ export default function App() {
     setStationIndex(nextIdx);
     setRadioError(false);
     if (audioRef.current && isRadioPlaying) {
-      audio.src = RADIO_STATIONS[nextIdx].url;
+      audioRef.current.src = RADIO_STATIONS[nextIdx].url;
       audioRef.current.play().catch(() => setRadioError(true));
     }
   }
@@ -324,7 +281,6 @@ export default function App() {
   }
 
   async function toggleSavePost(postId) {
-    if (String(postId).startsWith('curated-')) return;
     if (!user) { setActiveTab('profile'); return; }
     const isSaved = savedPostIds.includes(postId);
     if (isSaved) {
@@ -522,7 +478,6 @@ export default function App() {
     return allAvailableTags.filter((t) => t.toLowerCase().includes(q));
   }, [archiveTag, allAvailableTags]);
 
-  // Coincidencias en tiempo real para el buscador unificado (Usuarios + Marcas)
   const searchQueryClean = tagSearch.trim().toLowerCase();
   const matchedUsers = useMemo(() => {
     if (!searchQueryClean || selectedTag || selectedUsername) return [];
@@ -536,10 +491,9 @@ export default function App() {
   }, [searchQueryClean, allAvailableTags, selectedTag, selectedUsername]);
 
   const filteredPosts = useMemo(() => {
-    const sourcePosts = posts.length > 0 ? posts : CURATED_POSTS;
     const basePosts = feedMode === 'following' && user
-      ? sourcePosts.filter((p) => myFollowingIds.includes(p.user_id) || p.user_id === user.id)
-      : sourcePosts;
+      ? posts.filter((p) => myFollowingIds.includes(p.user_id) || p.user_id === user.id)
+      : posts;
 
     if (selectedUsername) {
       return basePosts.filter((p) => p.profiles?.username?.toLowerCase() === selectedUsername.toLowerCase());
@@ -617,7 +571,6 @@ export default function App() {
   }
 
   async function toggleRespect(postId) {
-    if (String(postId).startsWith('curated-')) return;
     if (!user) { setActiveTab('profile'); return; }
     const already = respectedIds.includes(postId);
     if (already) {
@@ -728,7 +681,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Resultados rápidos de Usuarios y Marcas */}
               {(matchedUsers.length > 0 || matchedBrands.length > 0) && (
                 <div className="border border-white/25 bg-[#0a0a0a] divide-y divide-white/10">
                   {matchedUsers.length > 0 && (
@@ -765,7 +717,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Banner activo cuando se filtra por Marca */}
               {selectedTag && (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
                   <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest min-w-0">
@@ -782,7 +733,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Banner activo cuando se filtra por Usuario */}
               {selectedUsername && (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 border border-white bg-[#f4f4f4] text-[#050505]">
                   <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest">
@@ -795,12 +745,6 @@ export default function App() {
               )}
             </div>
 
-            {posts.length === 0 && !selectedTag && !selectedUsername && !tagSearch && feedMode === 'all' && (
-              <div className="text-[9px] uppercase tracking-[0.25em] text-white/45 border border-white/15 bg-[#0a0a0a] px-3 py-1.5 text-center">
-                CURATED // INDEX — UPLOAD TO REPLACE
-              </div>
-            )}
-
             {loading ? (
               <p className="text-center text-white/40 text-[11px] tracking-widest uppercase py-16">LOADING ARCHIVE...</p>
             ) : filteredPosts.length === 0 ? (
@@ -809,10 +753,14 @@ export default function App() {
                 <p className="text-xs tracking-widest uppercase text-white/70">
                   {selectedTag || selectedUsername || tagSearch || feedMode === 'following' ? 'NO MATCHING ENTRIES' : 'ARCHIVE EMPTY'}
                 </p>
+                {!(selectedTag || selectedUsername || tagSearch || feedMode === 'following') && (
+                  <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em]">
+                    UPLOAD FIRST ENTRY
+                  </button>
+                )}
               </div>
             ) : (
               filteredPosts.map((post) => {
-                const isCurated = String(post.id).startsWith('curated-');
                 const isRespected = respectedIds.includes(post.id);
                 const isSaved = savedPostIds.includes(post.id);
                 return (
@@ -829,7 +777,7 @@ export default function App() {
                         <span className="text-[11px] font-bold tracking-widest uppercase">@{post.profiles?.username || 'anon'}</span>
                       </button>
 
-                      {!isCurated && user && post.user_id !== user.id && (
+                      {user && post.user_id !== user.id && (
                         <button
                           type="button"
                           onClick={() => toggleFollow(post.user_id)}
@@ -842,7 +790,7 @@ export default function App() {
                           {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
                         </button>
                       )}
-                      {post.is_locked && <Lock className="w-3 h-3 text-white/50 ml-auto" />}
+                      {post.is_locked && <Lock className={`w-3 h-3 text-white/50 ${user && post.user_id !== user.id ? '' : 'ml-auto'}`} />}
                     </div>
 
                     {post.media_type === 'video' ? (
@@ -881,16 +829,14 @@ export default function App() {
 
                       {post.caption && <p className="text-xs text-[#f4f4f4]/90 leading-relaxed">{post.caption}</p>}
 
-                      {!isCurated && (
-                        <div className="pt-1 flex items-center justify-between gap-2">
-                          <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
-                            <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />{isRespected ? 'RESPECTED' : 'RESPECT'}
-                          </button>
-                          <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
-                            <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
-                          </button>
-                        </div>
-                      )}
+                      <div className="pt-1 flex items-center justify-between gap-2">
+                        <button onClick={() => toggleRespect(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isRespected ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
+                          <Heart className={`w-3 h-3 ${isRespected ? 'fill-current' : ''}`} />{isRespected ? 'RESPECTED' : 'RESPECT'}
+                        </button>
+                        <button onClick={() => toggleSavePost(post.id)} className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] px-3 py-1 border transition ${isSaved ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold' : 'border-white/25 text-white/70 hover:border-white hover:text-white'}`}>
+                          <Bookmark className={`w-3 h-3 ${isSaved ? 'fill-current' : ''}`} />{isSaved ? 'SAVED' : 'SAVE'}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
