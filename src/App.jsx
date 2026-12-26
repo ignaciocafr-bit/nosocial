@@ -198,6 +198,75 @@ const TRANSLATIONS = {
   },
 };
 
+function FeedVideoPlayer({ src, className = 'w-full max-h-[440px] object-cover bg-black', showMuteToggle = true }) {
+  const videoRef = useRef(null);
+  const [isMuted, setIsMuted] = useState(true); // Desactivado por defecto
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || typeof IntersectionObserver === 'undefined') return;
+
+    videoEl.muted = isMuted;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+            videoEl.muted = isMuted;
+            videoEl.play().catch(() => {});
+          } else {
+            videoEl.pause();
+          }
+        });
+      },
+      { threshold: [0, 0.55, 0.85] }
+    );
+
+    observer.observe(videoEl);
+    return () => {
+      observer.disconnect();
+      videoEl.pause();
+    };
+  }, [src, isMuted]);
+
+  function handleToggleSound(e) {
+    e.stopPropagation();
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (videoRef.current) {
+      videoRef.current.muted = nextMuted;
+      if (!nextMuted) {
+        videoRef.current.play().catch(() => {});
+      }
+    }
+  }
+
+  return (
+    <div className="relative bg-black">
+      <video
+        ref={videoRef}
+        src={src}
+        loop
+        playsInline
+        muted={isMuted}
+        preload="metadata"
+        className={className}
+      />
+      {showMuteToggle && (
+        <button
+          type="button"
+          onClick={handleToggleSound}
+          aria-label={isMuted ? 'Activar sonido' : 'Silenciar vídeo'}
+          className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-1 bg-[#050505]/85 border border-white/35 text-[9px] uppercase tracking-widest text-[#f4f4f4] hover:bg-[#f4f4f4] hover:text-[#050505] transition"
+        >
+          {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          <span>{isMuted ? 'MUTED' : 'SOUND'}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState(() => {
     try {
@@ -960,7 +1029,7 @@ export default function App() {
         </div>
 
         {post.media_type === 'video' ? (
-          <video src={post.media_url} controls playsInline preload="metadata" className="w-full max-h-[440px] object-cover bg-black" />
+          <FeedVideoPlayer src={post.media_url} className="w-full max-h-[440px] object-cover bg-black" />
         ) : (
           <img src={post.media_url} alt={post.caption || 'post'} className="w-full max-h-[440px] object-cover bg-black" />
         )}
@@ -1268,7 +1337,7 @@ export default function App() {
             </label>
             {file && previewUrl && (
               <div className="border border-white/20 bg-black overflow-hidden">
-                {file.type.startsWith('video') ? <video src={previewUrl} controls playsInline preload="metadata" className="w-full max-h-64 object-cover" /> : <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />}
+                {file.type.startsWith('video') ? <FeedVideoPlayer src={previewUrl} className="w-full max-h-64 object-cover" /> : <img src={previewUrl} alt="preview" className="w-full max-h-64 object-cover" />}
               </div>
             )}
             <input type="text" placeholder="CAPTION..." value={caption} onChange={(e) => setCaption(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
@@ -1344,7 +1413,7 @@ export default function App() {
                           <div className="relative bg-black">
                             {sharedPost.media_type === 'video' ? (
                               <>
-                                <video src={sharedPost.media_url} preload="metadata" playsInline className="w-full h-36 object-cover" />
+                                <video src={sharedPost.media_url} muted loop playsInline preload="metadata" className="w-full h-36 object-cover" />
                                 <span className="absolute top-1.5 right-1.5 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
                               </>
                             ) : (
@@ -1536,7 +1605,7 @@ export default function App() {
                             <button key={p.id} type="button" onClick={() => setSelectedPostModal(p)} className="aspect-square bg-[#050505] overflow-hidden relative group text-left">
                               {p.media_type === 'video' ? (
                                 <>
-                                  <video src={p.media_url} preload="metadata" playsInline className="w-full h-full object-cover" />
+                                  <video src={p.media_url} muted loop playsInline preload="metadata" className="w-full h-full object-cover" />
                                   <span className="absolute top-1 right-1 bg-black/75 p-0.5 border border-white/30"><Film className="w-3 h-3 text-white" /></span>
                                 </>
                               ) : (
