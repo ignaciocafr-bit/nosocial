@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Flame,
   PlusSquare,
@@ -13,8 +13,384 @@ import {
   Sparkles,
   LogOut,
   Check,
+  Search,
+  X,
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+
+const DEFAULT_ARCHIVE_BRANDS = [
+  // Avant-Garde & Dark Archive
+  'Rick Owens',
+  'Rick Owens DRKSHDW',
+  'Maison Margiela',
+  'MM6 Maison Margiela',
+  'Enfants Riches Déprimés',
+  'Boris Bidjan Saberi',
+  'Carol Christian Poell',
+  'Guidi',
+  'Ann Demeulemeester',
+  'Yohji Yamamoto',
+  'Y\'s',
+  'Julius',
+  'The Viridi-anne',
+  'Rick Owens Lilies',
+  'Damir Doma',
+  'Thom Krom',
+  'Leon Emanuel Blanck',
+  'Paul Harnden',
+  'Elena Dawson',
+  'Label Under Construction',
+  'm.a+',
+  'Layer-0',
+  'Deepti',
+  'Ziggy Chen',
+  'Uma Wang',
+  'Geofrey B. Small',
+  'Isaac Sellam',
+  '11 by Boris Bidjan Saberi',
+
+  // Japanese Archive & Streetwear
+  'Number (N)ine',
+  'Undercover',
+  'Comme des Garçons',
+  'Comme des Garçons Homme Plus',
+  'Junya Watanabe',
+  'Issey Miyake',
+  'Homme Plissé Issey Miyake',
+  'Kapital',
+  'Visvim',
+  'TakahiroMiyashita TheSoloist.',
+  'Hysteric Glamour',
+  'Neighborhood',
+  'WTAPS',
+  'BAPE',
+  'A Bathing Ape',
+  'Mastermind Japan',
+  'Sacai',
+  'Kolor',
+  'Needles',
+  'Engineered Garments',
+  'White Mountaineering',
+  'Cav Empt',
+  'Wacko Maria',
+  'Doublet',
+  'Kiko Kostadinov',
+  'Miharo Yasuhiro',
+  'Tornado Mart',
+  'L.G.B. (Le Grande Bleu)',
+  'If Six Was Nine',
+  'Roen',
+  'Share Spirit',
+  'KMRii',
+  '14th Addiction',
+  'Beauty:Beast',
+  '20471120',
+  'W< (Walter Van Beirendonck)',
+  'Jean Paul Gaultier',
+  'Final Home',
+  'Tsumori Chisato',
+  'Frapbois',
+  'Cune',
+  'Bounty Hunter',
+  'General Research',
+  'Goodenough',
+  'Electric Cottage',
+  'Fragment Design',
+
+  // High Fashion & Runway
+  'Balenciaga',
+  'Vetements',
+  'Raf Simons',
+  'Helmut Lang',
+  'Prada',
+  'Miu Miu',
+  'Saint Laurent',
+  'Celine',
+  'Dior',
+  'Dior Homme',
+  'Givenchy',
+  'Gucci',
+  'Fendi',
+  'Louis Vuitton',
+  'Bottega Veneta',
+  'Loewe',
+  'Acne Studios',
+  'Jil Sander',
+  'Dries Van Noten',
+  'Alexander McQueen',
+  'Vivienne Westwood',
+  'Burberry',
+  'Versace',
+  'Dolce & Gabbana',
+  'Roberto Cavalli',
+  'Jean Paul Gaultier',
+  'Mugler',
+  'Alaïa',
+  'Schiafelli',
+  'Jacquemus',
+  'Martine Rose',
+  'Wales Bonner',
+  'Kiko Kostadinov',
+  'Mowalola',
+  'Y/Project',
+  'Marine Serre',
+  'Diesel',
+  'Our Legacy',
+  'Lemaire',
+  'Marni',
+  'Thom Browne',
+  'Kenzo',
+  'Lanvin',
+  'Off-White',
+  'Alyx (1017 ALYX 9SM)',
+  'A-COLD-WALL*',
+  'Craig Green',
+  'Stefan Cooke',
+  'Namacheko',
+  'Sankuanz',
+  'Ottolinger',
+  'Vaquera',
+  'Eckhaus Latta',
+  'Hood By Air',
+  'Pyrex Vision',
+  'Been Trill',
+  'Fear of God',
+  'Essentials',
+  'Yeezy',
+  'Yeezy Gap',
+  'YZY',
+  'Enfants Riches Déprimés',
+  'Project G/R',
+  'Thug Club',
+  'Prototypes',
+  'No/Faith Studios',
+  'Nubian',
+  'GR8',
+
+  // Denim & Y2K / Streetwear
+  'Dsquared2',
+  'True Religion',
+  'Robin\'s Jean',
+  'Rock Revival',
+  'Evisu',
+  'B.B. Simon',
+  'Affliction',
+  'Ed Hardy',
+  'Von Dutch',
+  'Juicy Couture',
+  'Chrome Hearts',
+  'Gallery Dept.',
+  'Amiri',
+  'RTA',
+  'Purple Brand',
+  'Ksubi',
+  'Nudie Jeans',
+  'Levi\'s',
+  'Wrangler',
+  'Lee',
+  'Carhartt',
+  'Carhartt WIP',
+  'Dickies',
+  'Supreme',
+  'Palace',
+  'Stüssy',
+  'Golf Wang',
+  'Golf le Fleur*',
+  'Hellstar',
+  'Sp5der',
+  'Syna World',
+  'Corteiz',
+  'Trapstar',
+  'Broken Planet',
+  'Denim Tears',
+  'CPFM (Cactus Plant Flea Market)',
+  'Cactus Jack',
+  'Vlone',
+  'Revenge',
+  'Golf',
+  'Brain Dead',
+  'Online Ceramics',
+  'Pleasures',
+  'Midnight Studios',
+  'FTP (Fuck The Population)',
+  'Fuct',
+  'Asspizza',
+  'Stray Rats',
+  'Dime',
+  'Polar Skate Co.',
+  'Hockey',
+  'Fucking Awesome',
+  'Bronze 56k',
+  'Cash Only',
+  'Butter Goods',
+  'GX1000',
+  'Palace Skateboards',
+  'Thrasher',
+  'Independent',
+  'Zero',
+  'Vans',
+  'Kith',
+  'Aime Leon Dore',
+  'Noah',
+  'Awake NY',
+  'Union',
+  'Bodega',
+  'Dover Street Market',
+  'Jaded London',
+  'Derschutze',
+  'Personsoul',
+  'Dime',
+  'Eytys',
+
+  // Footwear, Boots & Sneakers
+  'Timberland',
+  'Harley-Davidson',
+  'New Rock',
+  'Demonia',
+  'Dr. Martens',
+  'Solovair',
+  'Rombaut',
+  'Swear',
+  'Buffalo',
+  'Eytys',
+  'Moon Boot',
+  'UGG',
+  'Salomon',
+  'ROA',
+  'Hoka',
+  'Nike',
+  'Nike ACG',
+  'Jordan',
+  'Adidas',
+  'Adidas Y-3',
+  'New Balance',
+  'Asics',
+  'Puma',
+  'Reebok',
+  'Converse',
+  'Converse Rick Owens',
+  'Vans Vault',
+  'On Running',
+  'Saucony',
+  'Mizuno',
+  'Merrell',
+  'Camper',
+  'Camperlab',
+  'Birkenstock',
+  'Crocs',
+  'Suicoke',
+  'Subu',
+  'Oakley Factory Team',
+  'Visvim FBT',
+  'Clark\'s',
+  'Red Wing',
+  'Wesco',
+  'Viberg',
+  'White\'s Boots',
+  'Rolling Dub Trio',
+
+  // Gorpcore, Techwear & Outerwear
+  'Arc\'teryx',
+  'Arc\'teryx Veilance',
+  'Stone Island',
+  'Stone Island Shadow Project',
+  'C.P. Company',
+  'Acronym',
+  'Enfin Levé',
+  'Guerilla-Group',
+  'Hamcus',
+  'Post Archive Faction (PAF)',
+  'XLIM',
+  'San San Gear',
+  'CMMAWEAR',
+  'Hyein Seo',
+  'The North Face',
+  'Patagonia',
+  'Columbia',
+  'Salomon S/Lab',
+  'Goldwin',
+  'And Wander',
+  'Snow Peak',
+  'Montbell',
+  'Klättermusen',
+  'Houdini',
+  'Norrøna',
+  'Mammut',
+  'Tilak',
+  'Descente Allterrain',
+  'Moncler',
+  'Canada Goose',
+  'Moose Knuckles',
+  'Nobis',
+  'Helly Hansen',
+  'Napapijri',
+  'Barbour',
+  'Belstaff',
+  'Alpha Industries',
+  'Avirex',
+  'Schott NYC',
+  'Pelle Pelle',
+  'Fubu',
+  'Karl Kani',
+  'Ecko Unltd',
+  'Sean John',
+  'Rocawear',
+
+  // Accessories, Eyewear & Jewelry
+  'Oakley',
+  'Gentle Monster',
+  'Kuboraum',
+  'Jacques Marie Mage',
+  'Rigards',
+  'Mykita',
+  'Cartier',
+  'Tiffany & Co.',
+  'Goro\'s',
+  'Cody Sanderson',
+  'Werkstatt:München',
+  'Parts of Four',
+  'TwoJeys',
+  'Kuzyk',
+  'Vitaly',
+  'Hatton Labs',
+  'Ambush',
+  'D\'heygere',
+  'Spinelli Kilcollin',
+  'Hoorsenbuhs',
+  'The Great Frog',
+  'Crazy Pig',
+  'Alexander McQueen Eyewear',
+  'Porter Yoshida',
+  'Tumi',
+  'Rimowa',
+  'Goyard',
+  'Hermès',
+  'Chanel',
+  'New Era',
+  'Kangol',
+
+  // Zara / Fast Fashion / Vintage / Otros
+  'Zara',
+  'Massimo Dutti',
+  'COS',
+  'Uniqlo',
+  'Uniqlo U',
+  'H&M',
+  'Bershka',
+  'Pull&Bear',
+  'Weekday',
+  'Monki',
+  'Vintage',
+  'Archive',
+  'Custom',
+  '1 of 1',
+  'DIY',
+  'Unbranded',
+  'Merch',
+  'Concert Tee',
+  'Band Tee',
+  'Bootleg',
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('feed');
@@ -23,6 +399,10 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [totalMembers, setTotalMembers] = useState(0);
+
+  // Filtro / Mini feed por marca
+  const [selectedTag, setSelectedTag] = useState('');
+  const [tagSearch, setTagSearch] = useState('');
 
   // Estado para Login / Registro
   const [email, setEmail] = useState('');
@@ -35,6 +415,7 @@ export default function App() {
   const [file, setFile] = useState(null);
   const [caption, setCaption] = useState('');
   const [archiveTag, setArchiveTag] = useState('');
+  const [showTagSuggestions, setShowTagSuggestions] = useState(false);
   const [uploading, setUploading] = useState(false);
 
   // Estado para DMs
@@ -121,6 +502,32 @@ export default function App() {
     }
   }
 
+  // Lista única de tags existentes + marcas base
+  const allAvailableTags = useMemo(() => {
+    const fromPosts = posts
+      .map((p) => p.archive_tag?.trim())
+      .filter(Boolean);
+    return Array.from(new Set([...fromPosts, ...DEFAULT_ARCHIVE_BRANDS]));
+  }, [posts]);
+
+  // Sugerencias al escribir en Subir (hasta 8 para no saturar pantalla en móvil)
+  const uploadTagSuggestions = useMemo(() => {
+    const q = archiveTag.trim().toLowerCase();
+    if (!q) return allAvailableTags.slice(0, 8);
+    return allAvailableTags
+      .filter((t) => t.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [archiveTag, allAvailableTags]);
+
+  // Posts filtrados para el mini feed de marca
+  const filteredPosts = useMemo(() => {
+    const filter = (selectedTag || tagSearch).trim().toLowerCase();
+    if (!filter) return posts;
+    return posts.filter((p) =>
+      p.archive_tag?.toLowerCase().includes(filter)
+    );
+  }, [posts, selectedTag, tagSearch]);
+
   async function handleAuth(e) {
     e.preventDefault();
     setAuthError('');
@@ -184,7 +591,7 @@ export default function App() {
           media_url: publicUrlData.publicUrl,
           media_type: mediaType,
           caption,
-          archive_tag: archiveTag || null,
+          archive_tag: archiveTag.trim() || null,
         },
       ]);
 
@@ -240,6 +647,13 @@ export default function App() {
     }
   }
 
+  function openTagFeed(tag) {
+    setSelectedTag(tag);
+    setTagSearch('');
+    setActiveTab('feed');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   const displayName = profile?.username || (user ? user.email.split('@')[0] : 'guest');
 
   return (
@@ -247,9 +661,16 @@ export default function App() {
       {/* Header */}
       <header className="sticky top-0 z-20 bg-[#0e0d0c]/90 backdrop-blur border-b border-white/10 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-lg font-black tracking-widest uppercase">
+          <button
+            onClick={() => {
+              setSelectedTag('');
+              setTagSearch('');
+              setActiveTab('feed');
+            }}
+            className="text-lg font-black tracking-widest uppercase"
+          >
             NO//SOCIAL
-          </span>
+          </button>
           <span className="text-[10px] px-1.5 py-0.5 border border-white/20 text-white/60 uppercase">
             beta
           </span>
@@ -264,29 +685,83 @@ export default function App() {
       <main className="flex-1 w-full max-w-md mx-auto px-4 py-5 pb-24">
         {/* FEED */}
         {activeTab === 'feed' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
+            {/* Buscador de marcas / archive tags */}
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Buscar archive tag o marca..."
+                  value={selectedTag || tagSearch}
+                  onChange={(e) => {
+                    setSelectedTag('');
+                    setTagSearch(e.target.value);
+                  }}
+                  className="w-full bg-white/[0.04] border border-white/15 rounded pl-9 pr-8 py-2 text-xs focus:outline-none focus:border-white/40"
+                />
+                {(selectedTag || tagSearch) && (
+                  <button
+                    onClick={() => {
+                      setSelectedTag('');
+                      setTagSearch('');
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {selectedTag && (
+                <div className="flex items-center justify-between px-3 py-2 rounded border border-white/20 bg-white/[0.05]">
+                  <div className="flex items-center gap-2 text-xs">
+                    <Tag className="w-3.5 h-3.5 text-white/70" />
+                    <span className="font-bold uppercase tracking-wider">
+                      {selectedTag}
+                    </span>
+                    <span className="text-[10px] text-white/50">
+                      ({filteredPosts.length})
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setSelectedTag('')}
+                    className="text-[10px] uppercase tracking-wider text-white/60 hover:text-white underline"
+                  >
+                    Ver todo
+                  </button>
+                </div>
+              )}
+            </div>
+
             {loading ? (
               <p className="text-center text-white/40 text-sm py-12">
                 Cargando archivo...
               </p>
-            ) : posts.length === 0 ? (
+            ) : filteredPosts.length === 0 ? (
               <div className="border border-white/10 rounded-lg p-6 text-center space-y-3 bg-white/[0.02]">
                 <Sparkles className="w-6 h-6 mx-auto text-white/40" />
                 <p className="text-sm text-white/70">
-                  El feed está vacío todavía.
+                  {selectedTag || tagSearch
+                    ? `No hay posts con "${selectedTag || tagSearch}".`
+                    : 'El feed está vacío todavía.'}
                 </p>
-                <p className="text-xs text-white/40">
-                  Inicia sesión en Perfil y sube la primera pieza o foto desde el botón +.
-                </p>
-                <button
-                  onClick={() => setActiveTab('upload')}
-                  className="mt-2 px-4 py-2 bg-[#ede6db] text-[#0e0d0c] text-xs font-bold uppercase tracking-wider rounded"
-                >
-                  Subir primer post
-                </button>
+                {!(selectedTag || tagSearch) && (
+                  <>
+                    <p className="text-xs text-white/40">
+                      Inicia sesión en Perfil y sube la primera pieza o foto desde el botón +.
+                    </p>
+                    <button
+                      onClick={() => setActiveTab('upload')}
+                      className="mt-2 px-4 py-2 bg-[#ede6db] text-[#0e0d0c] text-xs font-bold uppercase tracking-wider rounded"
+                    >
+                      Subir primer post
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
-              posts.map((post) => {
+              filteredPosts.map((post) => {
                 const isRespected = respectedIds.includes(post.id);
                 return (
                   <article
@@ -318,10 +793,14 @@ export default function App() {
 
                     <div className="p-3 space-y-2">
                       {post.archive_tag && (
-                        <div className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider px-2 py-0.5 border border-white/20 text-white/70 rounded-sm">
+                        <button
+                          type="button"
+                          onClick={() => openTagFeed(post.archive_tag)}
+                          className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider px-2 py-0.5 border border-white/20 text-white/80 hover:border-white hover:bg-white/10 rounded-sm transition"
+                        >
                           <Tag className="w-3 h-3" />
                           {post.archive_tag}
-                        </div>
+                        </button>
                       )}
                       {post.caption && (
                         <p className="text-sm text-[#ede6db]/90">{post.caption}</p>
@@ -381,13 +860,39 @@ export default function App() {
               className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-sm focus:outline-none focus:border-white/40"
             />
 
-            <input
-              type="text"
-              placeholder="Archive tag (ej: Margiela • AW09)"
-              value={archiveTag}
-              onChange={(e) => setArchiveTag(e.target.value)}
-              className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-sm focus:outline-none focus:border-white/40"
-            />
+            {/* Buscador / selector de Archive Tag */}
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Buscar o crear Archive Tag (ej: Rick Owens)"
+                value={archiveTag}
+                onFocus={() => setShowTagSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)}
+                onChange={(e) => {
+                  setArchiveTag(e.target.value);
+                  setShowTagSuggestions(true);
+                }}
+                className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-sm focus:outline-none focus:border-white/40"
+              />
+              {showTagSuggestions && uploadTagSuggestions.length > 0 && (
+                <div className="absolute z-10 left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-[#161412] border border-white/20 rounded shadow-lg">
+                  {uploadTagSuggestions.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onMouseDown={() => {
+                        setArchiveTag(tag);
+                        setShowTagSuggestions(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs text-white/80 hover:bg-white/10 flex items-center gap-2 border-b border-white/5 last:border-0"
+                    >
+                      <Tag className="w-3 h-3 text-white/50" />
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <button
               type="submit"
