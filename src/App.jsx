@@ -189,11 +189,13 @@ export default function App() {
   const [showEventSuggestions, setShowEventSuggestions] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  // DMs, Likes y Guardados
+  // DMs, Likes, Guardados y Follows
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [respectedIds, setRespectedIds] = useState([]);
   const [savedPostIds, setSavedPostIds] = useState([]);
+  const [followsData, setFollowsData] = useState([]);
+  const [feedMode, setFeedMode] = useState('all');
 
   const currentStation = RADIO_STATIONS[stationIndex];
 
@@ -217,7 +219,7 @@ export default function App() {
         setSavedPostIds([]);
       }
     });
-    fetchPosts(); fetchMessages(); fetchEvents(); fetchAllProfiles();
+    fetchPosts(); fetchMessages(); fetchEvents(); fetchAllProfiles(); fetchFollows();
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
@@ -287,6 +289,39 @@ export default function App() {
     } else {
       setSavedPostIds((prev) => [...prev, postId]);
       await supabase.from('saved_posts').insert([{ user_id: user.id, post_id: postId }]);
+    }
+  }
+
+  async function fetchFollows() {
+    try {
+      const { data } = await supabase.from('follows').select('follower_id, following_id');
+      if (data) setFollowsData(data);
+    } catch (err) { console.error(err); }
+  }
+
+  const myFollowingIds = useMemo(() => {
+    if (!user) return [];
+    return followsData.filter((f) => f.follower_id === user.id).map((f) => f.following_id);
+  }, [followsData, user]);
+
+  function getFollowerCount(userId) {
+    return followsData.filter((f) => f.following_id === userId).length;
+  }
+
+  function getFollowingCount(userId) {
+    return followsData.filter((f) => f.follower_id === userId).length;
+  }
+
+  async function toggleFollow(targetUserId) {
+    if (!user) { setActiveTab('profile'); return; }
+    if (!targetUserId || targetUserId === user.id) return;
+    const isFollowing = myFollowingIds.includes(targetUserId);
+    if (isFollowing) {
+      setFollowsData((prev) => prev.filter((f) => !(f.follower_id === user.id && f.following_id === targetUserId)));
+      await supabase.from('follows').delete().match({ follower_id: user.id, following_id: targetUserId });
+    } else {
+      setFollowsData((prev) => [...prev, { follower_id: user.id, following_id: targetUserId }]);
+      await supabase.from('follows').insert([{ follower_id: user.id, following_id: targetUserId }]);
     }
   }
 
@@ -457,18 +492,22 @@ export default function App() {
   }, [searchQueryClean, allAvailableTags, selectedTag, selectedUsername]);
 
   const filteredPosts = useMemo(() => {
+    const basePosts = feedMode === 'following' && user
+      ? posts.filter((p) => myFollowingIds.includes(p.user_id) || p.user_id === user.id)
+      : posts;
+
     if (selectedUsername) {
-      return posts.filter((p) => p.profiles?.username?.toLowerCase() === selectedUsername.toLowerCase());
+      return basePosts.filter((p) => p.profiles?.username?.toLowerCase() === selectedUsername.toLowerCase());
     }
     const filter = (selectedTag || tagSearch).trim().toLowerCase();
-    if (!filter) return posts;
-    return posts.filter((p) =>
+    if (!filter) return basePosts;
+    return basePosts.filter((p) =>
       p.archive_tag?.toLowerCase().includes(filter) ||
       p.profiles?.username?.toLowerCase().includes(filter.replace(/^@/, '')) ||
       p.location?.toLowerCase().includes(filter) ||
       p.event_tag?.toLowerCase().includes(filter)
     );
-  }, [posts, selectedTag, selectedUsername, tagSearch]);
+  }, [posts, selectedTag, selectedUsername, tagSearch, feedMode, myFollowingIds, user]);
 
   const myPosts = useMemo(() => (user ? posts.filter((p) => p.user_id === user.id) : []), [posts, user]);
   const savedPostsList = useMemo(() => posts.filter((p) => savedPostIds.includes(p.id)), [posts, savedPostIds]);
@@ -618,6 +657,15 @@ export default function App() {
         {activeTab === 'feed' && (
           <div className="space-y-6">
             <div className="space-y-2">
+              <div className="grid grid-cols-2 border border-white/20">
+                <button onClick={() => setFeedMode('all')} className={`py-1.5 text-[10px] uppercase tracking-[0.2em] font-bold transition ${feedMode === 'all' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
+                  ALL
+                </button>
+                <button onClick={() => setFeedMode('following')} className={`py-1.5 text-[10px] uppercase tracking-[0.2em] font-bold transition border-l border-white/20 ${feedMode === 'following' ? 'bg-[#f4f4f4] text-[#050505]' : 'text-white/50 hover:text-white'}`}>
+                  FOLLOWING [{myFollowingIds.length}]
+                </button>
+              </div>
+
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -648,7 +696,7 @@ export default function App() {
                             <div className="w-5 h-5 bg-white/10 flex items-center justify-center text-[9px] font-bold">{(u.username || 'U')[0].toUpperCase()}</div>
                           )}
                           <span className="font-bold">@{u.username}</span>
-                          {u.member_number && <span className="ml-auto text-[9px] opacity-60">#{String(u.member_number).padStart(3, '0')}</span>}
+                          <span className="ml-auto text-[9px] opacity-60">{getFollowerCount(u.id)} FOLLOWERS</span>
                         </button>
                       ))}
                     </div>
@@ -707,9 +755,9 @@ export default function App() {
               <div className="border border-white/20 p-8 text-center space-y-3 bg-[#0a0a0a]">
                 <Sparkles className="w-5 h-5 mx-auto text-white/40" />
                 <p className="text-xs tracking-widest uppercase text-white/70">
-                  {selectedTag || selectedUsername || tagSearch ? 'NO MATCHING ENTRIES' : 'ARCHIVE EMPTY'}
+                  {selectedTag || selectedUsername || tagSearch || feedMode === 'following' ? 'NO MATCHING ENTRIES' : 'ARCHIVE EMPTY'}
                 </p>
-                {!(selectedTag || selectedUsername || tagSearch) && (
+                {!(selectedTag || selectedUsername || tagSearch || feedMode === 'following') && (
                   <button onClick={() => setActiveTab('upload')} className="mt-2 px-4 py-2 bg-[#f4f4f4] text-[#050505] text-[10px] font-bold uppercase tracking-[0.2em]">
                     UPLOAD FIRST ENTRY
                   </button>
@@ -732,7 +780,21 @@ export default function App() {
                         )}
                         <span className="text-[11px] font-bold tracking-widest uppercase">@{post.profiles?.username || 'anon'}</span>
                       </button>
-                      {post.is_locked && <Lock className="w-3 h-3 text-white/50 ml-auto" />}
+
+                      {user && post.user_id !== user.id && (
+                        <button
+                          type="button"
+                          onClick={() => toggleFollow(post.user_id)}
+                          className={`ml-auto px-2 py-0.5 text-[9px] uppercase tracking-widest border transition ${
+                            myFollowingIds.includes(post.user_id)
+                              ? 'border-[#f4f4f4] bg-[#f4f4f4] text-[#050505] font-bold'
+                              : 'border-white/30 text-white/70 hover:border-white hover:text-white'
+                          }`}
+                        >
+                          {myFollowingIds.includes(post.user_id) ? 'FOLLOWING' : 'FOLLOW'}
+                        </button>
+                      )}
+                      {post.is_locked && <Lock className={`w-3 h-3 text-white/50 ${user && post.user_id !== user.id ? '' : 'ml-auto'}`} />}
                     </div>
 
                     {post.media_type === 'video' ? (
@@ -969,6 +1031,10 @@ export default function App() {
                           <span>MEMBER #{String(profile.member_number).padStart(3, '0')} / {String(totalMembers || profile.member_number).padStart(3, '0')}</span>
                         </div>
                       )}
+                      <div className="flex items-center gap-4 mt-2 text-[10px] uppercase tracking-widest text-white/75">
+                        <span><strong>{getFollowerCount(user.id)}</strong> FOLLOWERS</span>
+                        <span><strong>{getFollowingCount(user.id)}</strong> FOLLOWING</span>
+                      </div>
                     </div>
                   </div>
 
