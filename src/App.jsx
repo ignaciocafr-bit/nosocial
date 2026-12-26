@@ -59,10 +59,13 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [totalMembers, setTotalMembers] = useState(0);
 
-  // Edición de perfil
+  // Edición de perfil + Buscador de canciones
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editBio, setEditBio] = useState('');
   const [editSong, setEditSong] = useState('');
+  const [songResults, setSongResults] = useState([]);
+  const [searchingSong, setSearchingSong] = useState(false);
+  const [showSongDropdown, setShowSongDropdown] = useState(false);
   const [editBrands, setEditBrands] = useState(['', '', '']);
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -114,6 +117,27 @@ export default function App() {
     return () => listener?.subscription?.unsubscribe();
   }, []);
 
+  // Buscador de canciones en tiempo real (API pública iTunes -> link directo a Spotify)
+  useEffect(() => {
+    if (!isEditingProfile || !editSong.trim() || editSong.trim().length < 2) {
+      setSongResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearchingSong(true);
+      try {
+        const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(editSong)}&entity=song&limit=6`);
+        const data = await res.json();
+        setSongResults(data.results || []);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setSearchingSong(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [editSong, isEditingProfile]);
+
   async function fetchProfile(userId) {
     try {
       const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
@@ -155,14 +179,9 @@ export default function App() {
     setSavingProfile(true);
     try {
       const cleanBrands = editBrands.map((b) => b.trim()).filter(Boolean).slice(0, 3);
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          bio: editBio.trim(),
-          now_playing: editSong.trim(),
-          favorite_brands: cleanBrands,
-        })
-        .eq('id', user.id);
+      const { error } = await supabase.from('profiles').update({
+        bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands,
+      }).eq('id', user.id);
       if (error) throw error;
       setProfile((prev) => ({ ...prev, bio: editBio.trim(), now_playing: editSong.trim(), favorite_brands: cleanBrands }));
       setIsEditingProfile(false);
@@ -176,9 +195,7 @@ export default function App() {
   async function toggleAttendedEvent(eventTitle) {
     if (!user || !profile) { setActiveTab('profile'); return; }
     const current = Array.isArray(profile.attended_events) ? profile.attended_events : [];
-    const updated = current.includes(eventTitle)
-      ? current.filter((t) => t !== eventTitle)
-      : [...current, eventTitle];
+    const updated = current.includes(eventTitle) ? current.filter((t) => t !== eventTitle) : [...current, eventTitle];
     const { error } = await supabase.from('profiles').update({ attended_events: updated }).eq('id', user.id);
     if (!error) setProfile((prev) => ({ ...prev, attended_events: updated }));
   }
@@ -629,10 +646,18 @@ export default function App() {
                       {profile?.bio && <p className="text-xs text-[#ede6db]/90 whitespace-pre-line">{profile.bio}</p>}
 
                       {profile?.now_playing && (
-                        <div className="flex items-center gap-2 text-xs px-3 py-2 rounded border border-white/15 bg-white/[0.03]">
-                          <Music className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                          <span className="truncate">{profile.now_playing}</span>
-                        </div>
+                        <a
+                          href={`https://open.spotify.com/search/${encodeURIComponent(profile.now_playing)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between gap-2 text-xs px-3 py-2 rounded border border-white/15 bg-white/[0.03] hover:border-emerald-400/50 transition"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Music className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                            <span className="truncate">{profile.now_playing}</span>
+                          </div>
+                          <ExternalLink className="w-3 h-3 text-white/40 shrink-0" />
+                        </a>
                       )}
 
                       {favBrandsList.length > 0 && (
@@ -667,9 +692,48 @@ export default function App() {
                         <label className="text-[10px] uppercase text-white/50 block mb-1">Bio</label>
                         <textarea rows={2} placeholder="Tu bio..." value={editBio} onChange={(e) => setEditBio(e.target.value)} className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-xs focus:outline-none focus:border-white/40" />
                       </div>
-                      <div>
-                        <label className="text-[10px] uppercase text-white/50 block mb-1">Canción favorita / Now Playing</label>
-                        <input type="text" placeholder="Ej: Playboi Carti - Pop Out" value={editSong} onChange={(e) => setEditSong(e.target.value)} className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-xs focus:outline-none focus:border-white/40" />
+                      <div className="relative">
+                        <label className="text-[10px] uppercase text-white/50 block mb-1">Canción favorita (Buscar en Spotify / Apple)</label>
+                        <input
+                          type="text"
+                          placeholder="Escribe canción o artista..."
+                          value={editSong}
+                          onFocus={() => setShowSongDropdown(true)}
+                          onBlur={() => setTimeout(() => setShowSongDropdown(false), 180)}
+                          onChange={(e) => {
+                            setEditSong(e.target.value);
+                            setShowSongDropdown(true);
+                          }}
+                          className="w-full bg-white/[0.04] border border-white/15 rounded px-3 py-2 text-xs focus:outline-none focus:border-white/40"
+                        />
+                        {showSongDropdown && (searchingSong || songResults.length > 0) && (
+                          <div className="absolute z-20 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-[#161412] border border-white/20 rounded shadow-lg">
+                            {searchingSong ? (
+                              <div className="px-3 py-2 text-[11px] text-white/50">Buscando...</div>
+                            ) : (
+                              songResults.map((track) => {
+                                const label = `${track.artistName} - ${track.trackName}`;
+                                return (
+                                  <button
+                                    key={track.trackId}
+                                    type="button"
+                                    onMouseDown={() => {
+                                      setEditSong(label);
+                                      setShowSongDropdown(false);
+                                    }}
+                                    className="w-full text-left px-2.5 py-2 hover:bg-white/10 flex items-center gap-2.5 border-b border-white/5 last:border-0"
+                                  >
+                                    <img src={track.artworkUrl60} alt="" className="w-8 h-8 rounded-sm object-cover shrink-0" />
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-[#ede6db] truncate">{track.trackName}</div>
+                                      <div className="text-[10px] text-white/55 truncate">{track.artistName}</div>
+                                    </div>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        )}
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[10px] uppercase text-white/50 block">Tus 3 marcas favoritas</label>
