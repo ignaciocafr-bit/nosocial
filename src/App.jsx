@@ -418,6 +418,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
 
   const audioRef = useRef(null);
   const [stationIndex, setStationIndex] = useState(0);
@@ -432,9 +433,9 @@ export default function App() {
   const currentStation = RADIO_STATIONS[stationIndex] || RADIO_STATIONS[0];
 
   const isModerator = useMemo(() => {
-    const uname = (profile?.username || user?.email?.split('@')[0] || '').toLowerCase();
+    const uname = (profile?.username || '').toLowerCase();
     return uname === MOD_HANDLE;
-  }, [profile, user]);
+  }, [profile]);
 
   useEffect(() => {
     if (!profile) return;
@@ -470,9 +471,58 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [editSong, isEditingProfile]);
 
-  async function fetchProfile(userId) {
-    const { data } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
-    if (data) setProfile(data);
+  async function syncUserProfile(authUser, explicitUsername = '') {
+    if (!authUser) return null;
+    const metaUsername = (explicitUsername || authUser.user_metadata?.username || '').trim();
+    const { data: existing } = await supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
+
+    if (!existing) {
+      const chosen = metaUsername || authUser.email.split('@')[0];
+      const { data: created } = await supabase
+        .from('profiles')
+        .upsert([{
+          id: authUser.id,
+          username: chosen,
+          bio: 'ARCHIVE // SOUND',
+          now_playing: '',
+          favorite_brands: [],
+          attended_events: [],
+          is_private: false,
+        }], { onConflict: 'id' })
+        .select()
+        .maybeSingle();
+      if (created) {
+        setProfile(created);
+        setAllProfiles((prev) => {
+          const filtered = prev.filter((p) => p.id !== created.id);
+          return [...filtered, created];
+        });
+        return created;
+      }
+    } else {
+      // Si el trigger creó la fila con el prefijo del email pero el usuario metió un username en el registro, lo actualizamos
+      const emailPrefix = authUser.email?.split('@')[0]?.toLowerCase();
+      if (
+        metaUsername &&
+        existing.username?.toLowerCase() === emailPrefix &&
+        metaUsername.toLowerCase() !== emailPrefix
+      ) {
+        const { data: updated } = await supabase
+          .from('profiles')
+          .update({ username: metaUsername })
+          .eq('id', authUser.id)
+          .select()
+          .maybeSingle();
+        if (updated) {
+          setProfile(updated);
+          setAllProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          return updated;
+        }
+      }
+      setProfile(existing);
+      return existing;
+    }
+    return existing || null;
   }
 
   async function fetchAllProfiles() {
@@ -574,7 +624,7 @@ export default function App() {
         fetchFollows(),
         fetchMessages(currentUser?.id),
       ]);
-      if (currentUser) await fetchProfile(currentUser.id);
+      if (currentUser) await syncUserProfile(currentUser);
     }
     init();
 
@@ -583,7 +633,7 @@ export default function App() {
       setUser(currentUser);
       if (currentUser) {
         await Promise.all([
-          fetchProfile(currentUser.id),
+          syncUserProfile(currentUser),
           fetchRespects(currentUser.id),
           fetchSavedPosts(currentUser.id),
           fetchMessages(currentUser.id),
@@ -993,17 +1043,40 @@ export default function App() {
   async function handleAuth(e) {
     e.preventDefault();
     setAuthError('');
+    setAuthNotice('');
     if (isSignUp) {
-      const { data, error } = await supabase.auth.signUp({ email, password });
+      const chosenUsername = username.trim();
+      if (!chosenUsername) {
+        setAuthError('ESCRIBE UN USERNAME');
+        return;
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { username: chosenUsername },
+        },
+      });
       if (error) { setAuthError(error.message); return; }
-      if (data?.user) {
-        const chosenUsername = username.trim() || email.split('@')[0];
-        await supabase.from('profiles').insert([{
-          id: data.user.id, username: chosenUsername, bio: 'ARCHIVE // SOUND',
-          now_playing: '', favorite_brands: [], attended_events: [], is_private: false,
-        }]);
-        await fetchProfile(data.user.id);
+
+      if (data?.user && data?.session) {
+        const { error: profileError } = await supabase.from('profiles').upsert([{
+          id: data.user.id,
+          username: chosenUsername,
+          bio: 'ARCHIVE // SOUND',
+          now_playing: '',
+          favorite_brands: [],
+          attended_events: [],
+          is_private: false,
+        }], { onConflict: 'id' });
+        if (profileError) {
+          setAuthError('PROFILE: ' + profileError.message);
+          return;
+        }
+        await syncUserProfile(data.user, chosenUsername);
         await fetchAllProfiles();
+      } else {
+        setAuthNotice('REVISA TU CORREO PARA CONFIRMAR LA CUENTA. AL ENTRAR SE USARÁ @' + chosenUsername.toUpperCase());
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -1068,7 +1141,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  const displayName = profile?.username || (user ? user.email.split('@')[0] : 'GUEST');
+  const displayName = profile?.username || (user ? user.user_metadata?.username || 'USER' : 'GUEST');
   const activeDisplayName = activeProfile?.username || (isOwnProfile ? displayName : 'USER');
   const activeAttendedList = Array.isArray(activeProfile?.attended_events) ? activeProfile.attended_events : [];
   const activeFavBrandsList = Array.isArray(activeProfile?.favorite_brands) ? activeProfile.favorite_brands : [];
@@ -1704,11 +1777,12 @@ export default function App() {
               <form onSubmit={handleAuth} className="border border-white/25 p-5 space-y-3 bg-[#0a0a0a]">
                 <h2 className="text-xs uppercase tracking-[0.25em] font-bold">{isSignUp ? 'CREATE ACCOUNT' : 'ACCESS NO//SOCIAL'}</h2>
                 {authError && <p className="text-[11px] text-red-400 border border-red-500/40 p-2">{authError}</p>}
+                {authNotice && <p className="text-[11px] text-emerald-300 border border-emerald-500/40 p-2 uppercase tracking-wider">{authNotice}</p>}
                 {isSignUp && <input type="text" placeholder="USERNAME" value={username} onChange={(e) => setUsername(e.target.value)} required className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs uppercase focus:outline-none focus:border-white" />}
                 <input type="email" placeholder="EMAIL" value={email} onChange={(e) => setEmail(e.target.value)} required className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
                 <input type="password" placeholder="PASSWORD" value={password} onChange={(e) => setPassword(e.target.value)} required className="w-full bg-[#050505] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
                 <button type="submit" className="w-full py-2.5 bg-[#f4f4f4] text-[#050505] font-bold text-[11px] uppercase tracking-[0.25em]">{isSignUp ? 'REGISTER' : 'ENTER'}</button>
-                <button type="button" onClick={() => setIsSignUp(!isSignUp)} className="w-full text-center text-[10px] uppercase tracking-widest text-white/50 hover:text-white pt-1">{isSignUp ? 'HAVE ACCOUNT? LOGIN' : 'NO ACCOUNT? REGISTER'}</button>
+                <button type="button" onClick={() => { setIsSignUp(!isSignUp); setAuthError(''); setAuthNotice(''); }} className="w-full text-center text-[10px] uppercase tracking-widest text-white/50 hover:text-white pt-1">{isSignUp ? 'HAVE ACCOUNT? LOGIN' : 'NO ACCOUNT? REGISTER'}</button>
               </form>
             )}
           </div>
