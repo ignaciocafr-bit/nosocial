@@ -1,19 +1,17 @@
-// Ejecutar con:
-// SUPABASE_URL="https://yjxmjorgxoesunsjjotb.supabase.co" SUPABASE_SERVICE_KEY="sb_secret_VNjx_LoNNPpMIMmkA8V7dw_XssLqQpB" node sync-clubs.mjs
-
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || '').trim();
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-  console.error('Faltan SUPABASE_URL o SUPABASE_SERVICE_KEY');
+  console.error('Faltan SUPABASE_URL o SUPABASE_SERVICE_KEY en el entorno.');
   process.exit(1);
 }
 
-// Regiones principales del planeta (south, west, north, east)
-// Puedes añadir o partir en cajas más pequeñas si una región da timeout
+const USER_AGENT = 'nosocial-sync/1.1 (github.com/ignaciocafr-bit/nosocial)';
+
 const REGIONS = [
   { name: 'España & Portugal', bbox: '35.9,-9.5,43.8,4.3' },
-  { name: 'Europa Central (DE/FR/NL/BE/CH)', bbox: '42.3,-4.8,55.1,15.0' },
+  { name: 'Alemania & Austria', bbox: '46.3,5.8,55.1,17.2' },
+  { name: 'Francia, Benelux & Suiza', bbox: '42.3,-4.8,53.6,10.5' },
   { name: 'UK & Irlanda', bbox: '49.9,-10.5,58.7,1.8' },
   { name: 'Italia & Balcanes', bbox: '36.6,6.6,47.1,20.0' },
   { name: 'Europa del Este & Nórdicos', bbox: '44.0,15.0,65.0,32.0' },
@@ -30,91 +28,156 @@ const REGIONS = [
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
-  'https://lz4.overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function buildAddress(tags = {}) {
+  const parts = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
+
+function normalizeElement(el) {
+  const tags = el.tags || {};
+  const name = (tags.name || '').trim();
+  if (!name) return null;
+
+  const lat = typeof el.lat === 'number' ? el.lat : el.center?.lat;
+  const lng = typeof el.lon === 'number' ? el.lon : el.center?.lon;
+  if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+
+  return {
+    id: `osm-${el.type}-${el.id}`,
+    name,
+    address: buildAddress(tags),
+    city: tags['addr:city'] || tags['addr:town'] || null,
+    country: tags['addr:country'] || null,
+    lat,
+    lng,
+    source: 'osm',
+    updated_at: new Date().toISOString(),
+  };
+}
+
 async function queryOverpass(bbox) {
-  const query = `[out:json][timeout:60];nwr["amenity"="nightclub"](${bbox});out center 5000;`;
+  const query = `[out:json][timeout:35];nwr["amenity"="nightclub"](${bbox});out center 2500;`;
   const body = `data=${encodeURIComponent(query)}`;
 
   for (const url of OVERPASS_ENDPOINTS) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body,
-      });
-      if (res.ok) return await res.json();
-    } catch {}
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 40000);
+
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'User-Agent': USER_AGENT,
+          },
+          body,
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        if (res.status === 429 || res.status >= 500) {
+          console.warn(`    [${url}] HTTP ${res.status} (intento ${attempt})`);
+          await sleep(attempt * 5000);
+          continue;
+        }
+
+        if (!res.ok) {
+          console.warn(`    [${url}] HTTP ${res.status}`);
+          break;
+        }
+
+        const data = await res.json();
+        if (Array.isArray(data?.elements)) {
+          return data.elements;
+        }
+      } catch (err) {
+        clearTimeout(timer);
+        console.warn(`    [${url}] error: ${err?.message || err}`);
+        await sleep(attempt * 3000);
+      }
+    }
   }
+
   return null;
 }
 
 async function upsertClubs(rows) {
-  const chunkSize = 500;
+  const chunkSize = 250;
+  let saved = 0;
+
   for (let i = 0; i < rows.length; i += chunkSize) {
     const chunk = rows.slice(i, i + chunkSize);
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/clubs`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/clubs?on_conflict=id`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_SERVICE_KEY,
         Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
         'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
       },
       body: JSON.stringify(chunk),
     });
+
     if (!res.ok) {
-      const txt = await res.text();
-      console.error('Error upsert:', res.status, txt);
+      const detail = await res.text();
+      throw new Error(`Error upsert ${res.status}: ${detail}`);
     }
+    saved += chunk.length;
   }
+
+  return saved;
 }
 
 async function run() {
+  let totalSaved = 0;
+  let regionsOk = 0;
+
   for (const region of REGIONS) {
     console.log(`→ Descargando ${region.name}...`);
-    const data = await queryOverpass(region.bbox);
-    if (!data?.elements) {
+    const elements = await queryOverpass(region.bbox);
+
+    if (!elements) {
       console.log(`  [!] Fallo en ${region.name}, se salta.`);
+      await sleep(3000);
       continue;
     }
 
-    const rows = data.elements
-      .map((el) => {
-        const lat = el.lat ?? el.center?.lat;
-        const lng = el.lon ?? el.center?.lon;
-        const tags = el.tags || {};
-        const name = tags.name || tags['name:en'] || tags.brand;
-        if (typeof lat !== 'number' || typeof lng !== 'number' || !name) return null;
-        const street = tags['addr:street']
-          ? `${tags['addr:street']} ${tags['addr:housenumber'] || ''}`.trim()
-          : '';
-        return {
-          id: `osm-${el.type}-${el.id}`,
-          name,
-          address: street || null,
-          city: tags['addr:city'] || null,
-          country: tags['addr:country'] || null,
-          lat,
-          lng,
-          source: 'osm',
-          updated_at: new Date().toISOString(),
-        };
-      })
-      .filter(Boolean);
-
-    if (rows.length > 0) {
-      await upsertClubs(rows);
-      console.log(`  [OK] ${rows.length} clubes guardados de ${region.name}`);
-    } else {
-      console.log(`  [0] Sin resultados en ${region.name}`);
+    const deduped = new Map();
+    for (const el of elements) {
+      const row = normalizeElement(el);
+      if (row) deduped.set(row.id, row);
     }
-    // Pausa breve para no saturar Overpass
-    await new Promise((r) => setTimeout(r, 1500));
+
+    const rows = Array.from(deduped.values());
+    if (rows.length === 0) {
+      console.log(`  [0] Sin resultados en ${region.name}.`);
+      await sleep(2000);
+      continue;
+    }
+
+    const saved = await upsertClubs(rows);
+    totalSaved += saved;
+    regionsOk += 1;
+    console.log(`  [OK] ${saved} clubes guardados en ${region.name}.`);
+    await sleep(3500);
   }
-  console.log('✓ Sincronización terminada.');
+
+  console.log(`✓ Sincronización terminada. Regiones OK: ${regionsOk}/${REGIONS.length} | Total: ${totalSaved}`);
+
+  if (totalSaved === 0) {
+    console.error('No se guardó ningún club; se marca la ejecución como error.');
+    process.exit(1);
+  }
 }
 
-run();
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
