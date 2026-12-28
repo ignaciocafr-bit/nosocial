@@ -1304,7 +1304,7 @@ export default function App() {
         fillOpacity: 1,
       });
       const addrLine = ev.address_line ? `<div style="font-size:10px;opacity:.85;">${ev.address_line}</div>` : '';
-      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">EVENT</div><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">EVENT</div><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;">ENTRADAS ↗</a>` : ''}</div>`);
       marker.addTo(layer);
     });
 
@@ -1317,7 +1317,19 @@ export default function App() {
         opacity: 0.95,
         fillOpacity: 0.9,
       });
-      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:160px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">CLUB // GLOBAL DB</div><div style="font-weight:bold;font-size:11px;text-transform:uppercase;">${club.title}</div><div style="font-size:10px;opacity:.8;">${club.venue}</div><div style="font-size:9px;opacity:.65;margin-top:2px;">${club.city}</div></div>`);
+      const ticketsUrl = getClubTicketsUrl(club);
+      const safeTitle = String(club.title || '').replace(/"/g, '&quot;');
+      const safeVenue = String(club.venue || '').replace(/"/g, '&quot;');
+      const safeCity = String(club.city || '').replace(/"/g, '&quot;');
+      marker.bindPopup(
+        `<div style="font-family:monospace;color:#050505;min-width:170px;">` +
+          `<div style="font-size:9px;opacity:.6;text-transform:uppercase;">CLUB // GLOBAL DB</div>` +
+          `<div style="font-weight:bold;font-size:11px;text-transform:uppercase;">${safeTitle}</div>` +
+          `<div style="font-size:10px;opacity:.8;">${safeVenue}</div>` +
+          `<div style="font-size:9px;opacity:.65;margin-top:2px;">${safeCity}</div>` +
+          `<a href="${ticketsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;">TICKETS ↗</a>` +
+        `</div>`
+      );
       marker.addTo(layer);
     });
 
