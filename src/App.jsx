@@ -42,6 +42,16 @@ const LANG_STORAGE_KEY = 'nosocial_lang_v1';
 const CUSTOM_BRANDS_STORAGE_KEY = 'nosocial_custom_brands_v1';
 const MOD_HANDLE = 'nosocial';
 
+const GLOBAL_CITY_PRESETS = [
+  { label: 'MADRID', lat: 40.4168, lng: -3.7038, zoom: 13 },
+  { label: 'BERLIN', lat: 52.52, lng: 13.405, zoom: 12 },
+  { label: 'LONDON', lat: 51.5072, lng: -0.1276, zoom: 12 },
+  { label: 'TOKYO', lat: 35.6762, lng: 139.6503, zoom: 12 },
+  { label: 'NYC', lat: 40.7128, lng: -74.006, zoom: 12 },
+  { label: 'PARIS', lat: 48.8566, lng: 2.3522, zoom: 12 },
+  { label: 'BARCELONA', lat: 41.3874, lng: 2.1686, zoom: 13 },
+];
+
 const CYBERPUNK_STYLES = `
 @keyframes cp-glitch-skew {
   0%, 92%, 100% {
@@ -508,6 +518,10 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
 
   const [events, setEvents] = useState([]);
+  const [osmClubs, setOsmClubs] = useState([]);
+  const [loadingClubs, setLoadingClubs] = useState(false);
+  const [showClubsLayer, setShowClubsLayer] = useState(true);
+  const [mapZoom, setMapZoom] = useState(5);
   const [selectedCity, setSelectedCity] = useState('Todas');
   const [eventSearch, setEventSearch] = useState('');
   const [showAddEvent, setShowAddEvent] = useState(false);
@@ -532,6 +546,9 @@ export default function App() {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);
+  const overpassAbortRef = useRef(null);
+  const overpassCacheRef = useRef(new Map());
+  const moveTimerRef = useRef(null);
 
   const currentStation = RADIO_STATIONS[stationIndex] || RADIO_STATIONS[0];
 
@@ -1149,35 +1166,174 @@ export default function App() {
     });
   }, [events, selectedCity, eventSearch]);
 
+  const filteredOsmClubs = useMemo(() => {
+    if (!showClubsLayer) return [];
+    const q = eventSearch.trim().toLowerCase();
+    if (!q) return osmClubs;
+    return osmClubs.filter((c) =>
+      c.title?.toLowerCase().includes(q) ||
+      c.venue?.toLowerCase().includes(q) ||
+      c.city?.toLowerCase().includes(q)
+    );
+  }, [osmClubs, showClubsLayer, eventSearch]);
+
+  async function fetchGlobalClubsInBounds(bounds) {
+    if (!bounds) return;
+    const south = bounds.getSouth().toFixed(3);
+    const west = bounds.getWest().toFixed(3);
+    const north = bounds.getNorth().toFixed(3);
+    const east = bounds.getEast().toFixed(3);
+    const key = `${south},${west},${north},${east}`;
+
+    if (overpassCacheRef.current.has(key)) {
+      setOsmClubs(overpassCacheRef.current.get(key));
+      return;
+    }
+
+    if (overpassAbortRef.current) overpassAbortRef.current.abort();
+    const controller = new AbortController();
+    overpassAbortRef.current = controller;
+
+    setLoadingClubs(true);
+    const query = `
+      [out:json][timeout:12];
+      (
+        node["amenity"="nightclub"](${south},${west},${north},${east});
+        way["amenity"="nightclub"](${south},${west},${north},${east});
+      );
+      out center 180;
+    `;
+
+    try {
+      const res = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        body: query,
+        signal: controller.signal,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const parsed = (data?.elements || [])
+        .map((el) => {
+          const lat = el.lat ?? el.center?.lat;
+          const lng = el.lon ?? el.center?.lon;
+          const name = el.tags?.name;
+          if (typeof lat !== 'number' || typeof lng !== 'number' || !name) return null;
+          const street = el.tags?.['addr:street']
+            ? `${el.tags['addr:street']} ${el.tags['addr:housenumber'] || ''}`.trim()
+            : '';
+          return {
+            id: `osm-${el.type}-${el.id}`,
+            title: name,
+            venue: street || 'NIGHTCLUB',
+            city: el.tags?.['addr:city'] || 'GLOBAL',
+            lat,
+            lng,
+            source: 'osm',
+          };
+        })
+        .filter(Boolean);
+
+      overpassCacheRef.current.set(key, parsed);
+      setOsmClubs(parsed);
+    } catch (err) {
+      if (err?.name !== 'AbortError') console.warn('Overpass error:', err);
+    } finally {
+      setLoadingClubs(false);
+    }
+  }
+
+  function jumpToMapPreset(preset) {
+    setSelectedCity('Todas');
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.setView([preset.lat, preset.lng], preset.zoom);
+      setMapZoom(preset.zoom);
+    }
+  }
+
+  async function jumpToSearchedCity(e) {
+    e?.preventDefault?.();
+    const q = eventSearch.trim();
+    if (!q || !mapInstanceRef.current) return;
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`);
+      const data = await res.json();
+      if (Array.isArray(data) && data[0]) {
+        const lat = parseFloat(data[0].lat);
+        const lng = parseFloat(data[0].lon);
+        mapInstanceRef.current.setView([lat, lng], 12);
+        setMapZoom(12);
+      }
+    } catch {}
+  }
+
   useEffect(() => {
     if (activeTab !== 'map') {
+      if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+      if (overpassAbortRef.current) overpassAbortRef.current.abort();
       if (mapInstanceRef.current) { mapInstanceRef.current.remove(); mapInstanceRef.current = null; markersLayerRef.current = null; }
       return;
     }
     if (!window.L || !mapContainerRef.current) return;
+
     if (!mapInstanceRef.current) {
-      const map = window.L.map(mapContainerRef.current, { center: [40.2, -3.7], zoom: 5 });
+      const map = window.L.map(mapContainerRef.current, { center: [40.4168, -3.7038], zoom: 5 });
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 19 }).addTo(map);
       markersLayerRef.current = window.L.layerGroup().addTo(map);
       mapInstanceRef.current = map;
+
+      map.on('moveend', () => {
+        const z = map.getZoom();
+        setMapZoom(z);
+        if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+        moveTimerRef.current = setTimeout(() => {
+          if (z >= 11) {
+            fetchGlobalClubsInBounds(map.getBounds());
+          } else {
+            setOsmClubs([]);
+          }
+        }, 550);
+      });
     }
+
     const map = mapInstanceRef.current;
     const layer = markersLayerRef.current;
     layer.clearLayers();
+
     const validBounds = [];
+
     filteredEvents.forEach((ev) => {
       if (typeof ev.lat !== 'number' || typeof ev.lng !== 'number') return;
       validBounds.push([ev.lat, ev.lng]);
-      const marker = window.L.circleMarker([ev.lat, ev.lng], { radius: 6, fillColor: '#000000', color: '#ffffff', weight: 1.5, opacity: 1, fillOpacity: 1 });
+      const marker = window.L.circleMarker([ev.lat, ev.lng], {
+        radius: 6,
+        fillColor: '#000000',
+        color: '#ffffff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 1,
+      });
       const addrLine = ev.address_line ? `<div style="font-size:10px;opacity:.85;">${ev.address_line}</div>` : '';
-      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">EVENT // COMMUNITY</div><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
       marker.addTo(layer);
     });
-    if (validBounds.length > 0) {
-      if (selectedCity === 'Todas' && !eventSearch.trim()) map.setView([40.2, -3.7], 5);
-      else map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 13 });
+
+    filteredOsmClubs.forEach((club) => {
+      const marker = window.L.circleMarker([club.lat, club.lng], {
+        radius: 4.5,
+        fillColor: '#00f0ff',
+        color: '#050505',
+        weight: 1,
+        opacity: 0.9,
+        fillOpacity: 0.85,
+      });
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:160px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">CLUB // GLOBAL OSM</div><div style="font-weight:bold;font-size:11px;text-transform:uppercase;">${club.title}</div><div style="font-size:10px;opacity:.8;">${club.venue}</div><div style="font-size:9px;opacity:.65;margin-top:2px;">${club.city}</div></div>`);
+      marker.addTo(layer);
+    });
+
+    if (selectedCity !== 'Todas' && validBounds.length > 0) {
+      map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 13 });
     }
-  }, [activeTab, filteredEvents, selectedCity, eventSearch]);
+  }, [activeTab, filteredEvents, filteredOsmClubs, selectedCity]);
 
   async function geocodeStreetAddress(street, city, country) {
     const query = [street, city, country].map((s) => (s || '').trim()).filter(Boolean).join(', ');
@@ -1826,10 +1982,20 @@ export default function App() {
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
               <h2 className="text-xs uppercase tracking-[0.2em] font-bold">CLUBS & PARTIES // GLOBAL</h2>
-              <button onClick={() => setShowAddEvent(!showAddEvent)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
-                <Plus className="w-3 h-3" />{showAddEvent ? t.close : 'ADD'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowClubsLayer((v) => !v)}
+                  className={`text-[9px] uppercase tracking-widest px-2 py-1 border transition ${showClubsLayer ? 'border-[#00f0ff]/70 text-[#00f0ff]' : 'border-white/25 text-white/50'}`}
+                >
+                  {showClubsLayer ? 'CLUBS ON' : 'CLUBS OFF'}
+                </button>
+                <button onClick={() => setShowAddEvent(!showAddEvent)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                  <Plus className="w-3 h-3" />{showAddEvent ? t.close : 'ADD'}
+                </button>
+              </div>
             </div>
+
             {showAddEvent && (
               <form onSubmit={handleAddEvent} className="border border-white/25 bg-[#0a0a0a] p-3 space-y-2">
                 <input type="text" required placeholder="EVENT / CLUB NAME" value={newEvent.title} onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
@@ -1849,23 +2015,52 @@ export default function App() {
                 </button>
               </form>
             )}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input type="text" placeholder="FILTER EVENT, VENUE, STREET, CITY..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 pl-9 pr-8 py-2 text-[11px] uppercase tracking-wider focus:outline-none focus:border-white" />
-              {eventSearch && <button onClick={() => setEventSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>}
-            </div>
+
+            <form onSubmit={jumpToSearchedCity} className="relative flex gap-1.5">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input type="text" placeholder="SEARCH CITY, CLUB, EVENT..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 pl-9 pr-8 py-2 text-[11px] uppercase tracking-wider focus:outline-none focus:border-white" />
+                {eventSearch && <button type="button" onClick={() => setEventSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>}
+              </div>
+              <button type="submit" className="px-3 py-2 border border-white/30 text-[10px] font-bold uppercase tracking-widest hover:bg-[#f4f4f4] hover:text-[#050505]">GO</button>
+            </form>
+
             <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {GLOBAL_CITY_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => jumpToMapPreset(preset)}
+                  className="shrink-0 px-2.5 py-1 text-[9px] uppercase tracking-widest border border-[#00f0ff]/40 text-[#00f0ff]/90 hover:bg-[#00f0ff] hover:text-[#050505] transition"
+                >
+                  {preset.label}
+                </button>
+              ))}
               {cities.map((city) => (
                 <button key={city} onClick={() => setSelectedCity(city)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedCity === city ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/20 text-white/60 hover:border-white hover:text-white'}`}>{city}</button>
               ))}
             </div>
+
+            <div className="flex items-center justify-between text-[9px] uppercase tracking-widest text-white/55">
+              <span>EVENTS: {filteredEvents.length} // GLOBAL CLUBS: {filteredOsmClubs.length}</span>
+              <span>
+                {loadingClubs
+                  ? 'SCANNING OSM...'
+                  : mapZoom < 11
+                  ? 'ZOOM IN OR PICK CITY FOR CLUBS'
+                  : 'LIVE OSM LAYER'}
+              </span>
+            </div>
+
             <div ref={mapContainerRef} style={{ filter: 'grayscale(100%) invert(100%) contrast(120%)' }} className="w-full h-72 border border-white/25 bg-[#0a0a0a] z-0" />
+
             <div className="space-y-2">
               {filteredEvents.map((ev) => {
                 const hasAttended = activeAttendedList.includes(ev.title);
                 return (
                   <div key={ev.id} className="border border-white/20 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
                     <div className="space-y-1">
+                      <div className="text-[9px] uppercase tracking-widest text-white/45">EVENT</div>
                       <div className="text-xs font-bold uppercase tracking-wider">{ev.title}</div>
                       <div className="text-[10px] text-white/60 uppercase">{ev.venue} // {ev.city}</div>
                       {ev.address_line && <div className="text-[10px] text-white/75 uppercase">{ev.address_line}</div>}
@@ -1880,6 +2075,23 @@ export default function App() {
                   </div>
                 );
               })}
+
+              {filteredOsmClubs.slice(0, 40).map((club) => (
+                <div key={club.id} className="border border-[#00f0ff]/25 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-[9px] uppercase tracking-widest text-[#00f0ff]/75">CLUB // GLOBAL OSM</div>
+                    <div className="text-xs font-bold uppercase tracking-wider">{club.title}</div>
+                    <div className="text-[10px] text-white/60 uppercase">{club.venue} // {club.city}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => mapInstanceRef.current?.setView([club.lat, club.lng], 16)}
+                    className="shrink-0 px-2 py-1 text-[9px] uppercase tracking-widest border border-[#00f0ff]/40 text-[#00f0ff] hover:bg-[#00f0ff] hover:text-[#050505]"
+                  >
+                    LOCATE
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
