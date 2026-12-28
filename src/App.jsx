@@ -39,6 +39,7 @@ import NoSocialPromo916 from './NoSocialPromo916';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const LANG_STORAGE_KEY = 'nosocial_lang_v1';
+const CUSTOM_BRANDS_STORAGE_KEY = 'nosocial_custom_brands_v1';
 const MOD_HANDLE = 'nosocial';
 
 const CYBERPUNK_STYLES = `
@@ -112,7 +113,10 @@ const DEFAULT_ARCHIVE_BRANDS = [
   'Prada', 'Miu Miu', 'Saint Laurent', 'Celine', 'Dior', 'Acne Studios',
   'Dsquared2', 'Chrome Hearts', 'Carhartt WIP', 'Timberland', 'Harley-Davidson',
   'New Rock', 'Salomon', 'Nike', 'Adidas', "Arc'teryx", 'Stone Island',
-  'C.P. Company', 'Zara', 'Archive', 'Custom',
+  'C.P. Company', 'Zara', 'Archive', 'Custom', 'Song for the Mute', 'Post Archive Faction',
+  'Hamcus', 'Julius', 'Damir Doma', 'Carol Christian Poell', 'Lemaire', 'Our Legacy',
+  'Jil Sander', 'Bottega Veneta', 'Loewe', 'Givenchy', 'Alexander McQueen', 'Ottolinger',
+  'Dion Lee', 'Marine Serre', 'Y/Project', 'Feng Chen Wang', 'Affix', 'Heliot Emil',
 ];
 
 const BRAND_LINKS = {
@@ -136,11 +140,13 @@ function getBrandShopUrl(brandName) {
 }
 
 const RADIO_STATIONS = [
-  { id: 'nts-dark', name: 'NTS // DARK & ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
-  { id: 'nts-main', name: 'NTS // EXP & SYNTH', url: 'https://stream-relay-geo.ntslive.net/stream' },
-  { id: 'soma-drone', name: 'SOMA // DRONE & AMBIENT', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
-  { id: 'dublab', name: 'DUBLAB // LA', url: 'https://dublab.out.airtime.pro/dublab_a' },
-  { id: 'es-under', name: 'ES // HIPHOP · REGGAETON · TRAP UNDER', externalUrl: 'https://zonarap.es/' },
+  { id: 'nts-dark', name: 'NTS // DARK ELECTRONIC', url: 'https://stream-relay-geo.ntslive.net/stream2' },
+  { id: 'nts-exp', name: 'NTS // EXP & SYNTH', url: 'https://stream-relay-geo.ntslive.net/stream' },
+  { id: 'soma-drone', name: 'SOMA // DRONE & DARK AMBIENT', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
+  { id: 'soma-deepspace', name: 'SOMA // DEEP SPACE ONE', url: 'https://ice1.somafm.com/deepspaceone-128-mp3' },
+  { id: 'soma-defcon', name: 'SOMA // DEF CON INDUSTRIAL', url: 'https://ice1.somafm.com/defcon-128-mp3' },
+  { id: 'soma-cliqhop', name: 'SOMA // IDM & GLITCH', url: 'https://ice1.somafm.com/cliqhop-128-mp3' },
+  { id: 'dublab', name: 'DUBLAB // ELECTRONIC & LAB', url: 'https://dublab.out.airtime.pro/dublab_a' },
 ];
 
 const TRANSLATIONS = {
@@ -414,6 +420,20 @@ export default function App() {
     try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {}
   }, [lang]);
 
+  const [customBrands, setCustomBrands] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_BRANDS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem(CUSTOM_BRANDS_STORAGE_KEY, JSON.stringify(customBrands)); } catch {}
+  }, [customBrands]);
+
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [allProfiles, setAllProfiles] = useState([]);
@@ -422,6 +442,8 @@ export default function App() {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [compactDmCards, setCompactDmCards] = useState(false);
+
+  const [followModal, setFollowModal] = useState({ open: false, type: 'followers', profileId: null });
 
   const [isPrivateAccount, setIsPrivateAccount] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
@@ -440,6 +462,7 @@ export default function App() {
   const [dbError, setDbError] = useState('');
 
   const [posts, setPosts] = useState([]);
+  const [postBrandsMap, setPostBrandsMap] = useState({});
   const [feedMode, setFeedMode] = useState('all');
   const [selectedFollowingUserId, setSelectedFollowingUserId] = useState('');
   const [mediaFilter, setMediaFilter] = useState('all');
@@ -476,7 +499,8 @@ export default function App() {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [caption, setCaption] = useState('');
-  const [archiveTag, setArchiveTag] = useState('');
+  const [selectedBrands, setSelectedBrands] = useState([]);
+  const [brandInput, setBrandInput] = useState('');
   const [postLocation, setPostLocation] = useState('');
   const [eventTag, setEventTag] = useState('');
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
@@ -487,9 +511,10 @@ export default function App() {
   const [selectedCity, setSelectedCity] = useState('Todas');
   const [eventSearch, setEventSearch] = useState('');
   const [showAddEvent, setShowAddEvent] = useState(false);
+  const [geocodingEvent, setGeocodingEvent] = useState(false);
   const [newEvent, setNewEvent] = useState({
-    title: '', venue: '', city: 'Madrid', schedule: '',
-    genre: '', lat: '40.4168', lng: '-3.7038', ticket_url: '',
+    title: '', venue: '', street: '', city: 'Madrid', country: 'Spain',
+    schedule: '', genre: '', ticket_url: '',
   });
 
   const [isSignUp, setIsSignUp] = useState(false);
@@ -612,6 +637,18 @@ export default function App() {
     if (!error && Array.isArray(data)) setAllProfiles(data);
   }
 
+  async function fetchPostBrands() {
+    const { data, error } = await supabase.from('post_brands').select('post_id, brand_name');
+    if (error || !Array.isArray(data)) return;
+    const map = {};
+    data.forEach((row) => {
+      if (!row?.post_id || !row?.brand_name) return;
+      if (!map[row.post_id]) map[row.post_id] = [];
+      if (!map[row.post_id].includes(row.brand_name)) map[row.post_id].push(row.brand_name);
+    });
+    setPostBrandsMap(map);
+  }
+
   async function fetchPosts() {
     setLoading(true);
     setDbError('');
@@ -698,6 +735,7 @@ export default function App() {
       await Promise.all([
         fetchAllProfiles(),
         fetchPosts(),
+        fetchPostBrands(),
         fetchEvents(),
         fetchRespects(currentUser?.id),
         fetchSavedPosts(currentUser?.id),
@@ -791,6 +829,15 @@ export default function App() {
     return map;
   }, [posts]);
 
+  function getPostBrands(post) {
+    const fromJoin = postBrandsMap[post.id] || [];
+    const list = [...fromJoin];
+    if (post.archive_tag && !list.includes(post.archive_tag)) {
+      list.unshift(post.archive_tag);
+    }
+    return list;
+  }
+
   const notifications = useMemo(() => {
     if (!user) return [];
     const items = [];
@@ -877,7 +924,16 @@ export default function App() {
   function getFollowerCount(profileId) { return follows.filter((f) => f.following_id === profileId).length; }
   function getFollowingCount(profileId) { return follows.filter((f) => f.follower_id === profileId).length; }
 
+  const followModalUsers = useMemo(() => {
+    if (!followModal.open || !followModal.profileId) return [];
+    const ids = followModal.type === 'followers'
+      ? follows.filter((f) => f.following_id === followModal.profileId).map((f) => f.follower_id)
+      : follows.filter((f) => f.follower_id === followModal.profileId).map((f) => f.following_id);
+    return Array.from(new Set(ids)).map((id) => profilesById[id] || { id, username: 'anon' });
+  }, [followModal, follows, profilesById]);
+
   function openUserProfile(targetUserId) {
+    setFollowModal({ open: false, type: 'followers', profileId: null });
     setShowAlertsDrawer(false);
     setSelectedPostModal(null);
     setViewingProfileId(targetUserId === user?.id ? null : targetUserId);
@@ -1081,11 +1137,6 @@ export default function App() {
     return Boolean(user && myFollowingIds.includes(targetUserId));
   }
 
-  const totalMembers = useMemo(() => {
-    const maxNum = allProfiles.reduce((acc, p) => Math.max(acc, Number(p.member_number) || 0), 0);
-    return Math.max(allProfiles.length, maxNum);
-  }, [allProfiles]);
-
   const cities = useMemo(() => ['Todas', ...Array.from(new Set(events.map((e) => e.city).filter(Boolean)))], [events]);
   const postLocations = useMemo(() => Array.from(new Set(posts.map((p) => p.location?.trim()).filter(Boolean))), [posts]);
 
@@ -1093,7 +1144,7 @@ export default function App() {
     const q = eventSearch.trim().toLowerCase();
     return events.filter((e) => {
       const matchCity = selectedCity === 'Todas' || e.city === selectedCity;
-      const matchSearch = !q || e.title?.toLowerCase().includes(q) || e.venue?.toLowerCase().includes(q) || e.city?.toLowerCase().includes(q) || e.genre?.toLowerCase().includes(q);
+      const matchSearch = !q || e.title?.toLowerCase().includes(q) || e.venue?.toLowerCase().includes(q) || e.address_line?.toLowerCase().includes(q) || e.city?.toLowerCase().includes(q) || e.genre?.toLowerCase().includes(q);
       return matchCity && matchSearch;
     });
   }, [events, selectedCity, eventSearch]);
@@ -1118,7 +1169,8 @@ export default function App() {
       if (typeof ev.lat !== 'number' || typeof ev.lng !== 'number') return;
       validBounds.push([ev.lat, ev.lng]);
       const marker = window.L.circleMarker([ev.lat, ev.lng], { radius: 6, fillColor: '#000000', color: '#ffffff', weight: 1.5, opacity: 1, fillOpacity: 1 });
-      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div><div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
+      const addrLine = ev.address_line ? `<div style="font-size:10px;opacity:.85;">${ev.address_line}</div>` : '';
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
       marker.addTo(layer);
     });
     if (validBounds.length > 0) {
@@ -1127,32 +1179,90 @@ export default function App() {
     }
   }, [activeTab, filteredEvents, selectedCity, eventSearch]);
 
+  async function geocodeStreetAddress(street, city, country) {
+    const query = [street, city, country].map((s) => (s || '').trim()).filter(Boolean).join(', ');
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`
+    );
+    if (!res.ok) throw new Error('GEOCODER UNAVAILABLE');
+    const data = await res.json();
+    if (!Array.isArray(data) || !data[0]) throw new Error('DIRECCIÓN NO ENCONTRADA');
+    return {
+      lat: parseFloat(data[0].lat),
+      lng: parseFloat(data[0].lon),
+    };
+  }
+
   async function handleAddEvent(e) {
     e.preventDefault();
     if (!user) { setActiveTab('profile'); return; }
-    const latNum = parseFloat(newEvent.lat);
-    const lngNum = parseFloat(newEvent.lng);
-    if (isNaN(latNum) || isNaN(lngNum)) { alert('COORDENADAS INVÁLIDAS'); return; }
-    const { error } = await supabase.from('events').insert([{
-      title: newEvent.title.trim(), venue: newEvent.venue.trim(), city: newEvent.city.trim(),
-      schedule: newEvent.schedule.trim(), genre: newEvent.genre.trim() || null,
-      lat: latNum, lng: lngNum, ticket_url: newEvent.ticket_url.trim() || null,
-    }]);
-    if (error) { alert('ERROR: ' + error.message); return; }
-    setNewEvent({ title: '', venue: '', city: 'Madrid', schedule: '', genre: '', lat: '40.4168', lng: '-3.7038', ticket_url: '' });
-    setShowAddEvent(false);
-    await fetchEvents();
+    setGeocodingEvent(true);
+    try {
+      const { lat, lng } = await geocodeStreetAddress(newEvent.street, newEvent.city, newEvent.country);
+      const payload = {
+        title: newEvent.title.trim(),
+        venue: newEvent.venue.trim(),
+        address_line: newEvent.street.trim(),
+        city: newEvent.city.trim(),
+        schedule: newEvent.schedule.trim(),
+        genre: newEvent.genre.trim() || null,
+        lat,
+        lng,
+        ticket_url: newEvent.ticket_url.trim() || null,
+      };
+
+      let { error } = await supabase.from('events').insert([payload]);
+      if (error && /address_line/i.test(error.message || '')) {
+        const { address_line, ...fallbackPayload } = payload;
+        const retry = await supabase.from('events').insert([fallbackPayload]);
+        error = retry.error;
+      }
+
+      if (error) { alert('ERROR: ' + error.message); return; }
+
+      setNewEvent({
+        title: '', venue: '', street: '', city: 'Madrid', country: 'Spain',
+        schedule: '', genre: '', ticket_url: '',
+      });
+      setShowAddEvent(false);
+      await fetchEvents();
+    } catch (err) {
+      alert(err?.message || 'ERROR AL GEOCODIFICAR DIRECCIÓN');
+    } finally {
+      setGeocodingEvent(false);
+    }
   }
 
   const allAvailableTags = useMemo(() => {
-    const fromPosts = posts.map((p) => p.archive_tag?.trim()).filter(Boolean);
-    return Array.from(new Set([...fromPosts, ...DEFAULT_ARCHIVE_BRANDS]));
-  }, [posts]);
+    const fromPosts = posts.flatMap((p) => getPostBrands(p));
+    return Array.from(new Set([...fromPosts, ...customBrands, ...DEFAULT_ARCHIVE_BRANDS]));
+  }, [posts, postBrandsMap, customBrands]);
 
   const uploadTagSuggestions = useMemo(() => {
-    const q = archiveTag.trim().toLowerCase();
-    return q ? allAvailableTags.filter((tag) => tag.toLowerCase().includes(q)) : allAvailableTags;
-  }, [archiveTag, allAvailableTags]);
+    const q = brandInput.trim().toLowerCase();
+    const base = q
+      ? allAvailableTags.filter((tag) => tag.toLowerCase().includes(q))
+      : allAvailableTags;
+    return base.filter((tag) => !selectedBrands.some((s) => s.toLowerCase() === tag.toLowerCase())).slice(0, 25);
+  }, [brandInput, allAvailableTags, selectedBrands]);
+
+  function addBrandChip(rawName) {
+    const clean = (rawName || '').trim();
+    if (!clean) return;
+    const exists = selectedBrands.some((b) => b.toLowerCase() === clean.toLowerCase());
+    if (!exists) {
+      setSelectedBrands((prev) => [...prev, clean]);
+    }
+    if (!allAvailableTags.some((b) => b.toLowerCase() === clean.toLowerCase())) {
+      setCustomBrands((prev) => [clean, ...prev]);
+    }
+    setBrandInput('');
+    setShowTagSuggestions(false);
+  }
+
+  function removeBrandChip(brandName) {
+    setSelectedBrands((prev) => prev.filter((b) => b !== brandName));
+  }
 
   const dmRecipients = useMemo(() => (user ? allProfiles.filter((p) => p.id !== user.id) : []), [allProfiles, user]);
   const followingProfiles = useMemo(() => myFollowingIds.map((id) => profilesById[id]).filter(Boolean), [myFollowingIds, profilesById]);
@@ -1193,7 +1303,8 @@ export default function App() {
       if (filter) {
         basePosts = basePosts.filter((p) => {
           const uname = p.profiles?.username || profilesById[p.user_id]?.username || '';
-          return p.archive_tag?.toLowerCase().includes(filter) || uname.toLowerCase().includes(filter.replace(/^@/, '')) || p.location?.toLowerCase().includes(filter) || p.event_tag?.toLowerCase().includes(filter);
+          const postBrands = getPostBrands(p);
+          return postBrands.some((b) => b.toLowerCase().includes(filter)) || uname.toLowerCase().includes(filter.replace(/^@/, '')) || p.location?.toLowerCase().includes(filter) || p.event_tag?.toLowerCase().includes(filter);
         });
       }
     }
@@ -1205,7 +1316,7 @@ export default function App() {
       sorted.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
     }
     return sorted;
-  }, [posts, feedMode, selectedFollowingUserId, mediaFilter, locationFilter, selectedTag, selectedUsername, tagSearch, myFollowingIds, user, profilesById, sortMode, respectCountByPost]);
+  }, [posts, postBrandsMap, feedMode, selectedFollowingUserId, mediaFilter, locationFilter, selectedTag, selectedUsername, tagSearch, myFollowingIds, user, profilesById, sortMode, respectCountByPost]);
 
   const savedPostsList = useMemo(
     () => posts.filter((p) => savedPostIds.includes(p.id) && canViewUserContent(p.user_id, p.profiles)),
@@ -1255,7 +1366,7 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
-    setProfile(null); setViewingProfileId(null); setIsEditingProfile(false); setShowSettingsPanel(false); setShowAlertsDrawer(false);
+    setProfile(null); setViewingProfileId(null); setIsEditingProfile(false); setShowSettingsPanel(false); setShowAlertsDrawer(false); setFollowModal({ open: false, type: 'followers', profileId: null });
   }
 
   async function handleCreatePost(e) {
@@ -1271,12 +1382,34 @@ export default function App() {
       const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
       if (uploadError) throw uploadError;
       const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(fileName);
-      const { error: insertError } = await supabase.from('posts').insert([{
-        user_id: user.id, media_url: publicUrlData.publicUrl, media_type: isVideo ? 'video' : 'image',
-        caption, archive_tag: archiveTag.trim() || null, location: postLocation.trim() || null, event_tag: eventTag.trim() || null,
-      }]);
+
+      const finalBrands = [...selectedBrands];
+      if (brandInput.trim() && !finalBrands.some((b) => b.toLowerCase() === brandInput.trim().toLowerCase())) {
+        finalBrands.push(brandInput.trim());
+      }
+
+      const { data: createdPost, error: insertError } = await supabase
+        .from('posts')
+        .insert([{
+          user_id: user.id,
+          media_url: publicUrlData.publicUrl,
+          media_type: isVideo ? 'video' : 'image',
+          caption,
+          archive_tag: finalBrands[0] || null,
+          location: postLocation.trim() || null,
+          event_tag: eventTag.trim() || null,
+        }])
+        .select()
+        .single();
       if (insertError) throw insertError;
-      setFile(null); setPreviewUrl(''); setCaption(''); setArchiveTag(''); setPostLocation(''); setEventTag('');
+
+      if (createdPost && finalBrands.length > 0) {
+        const pivotRows = finalBrands.map((brand_name) => ({ post_id: createdPost.id, brand_name }));
+        await supabase.from('post_brands').insert(pivotRows).catch(() => {});
+        setPostBrandsMap((prev) => ({ ...prev, [createdPost.id]: finalBrands }));
+      }
+
+      setFile(null); setPreviewUrl(''); setCaption(''); setSelectedBrands([]); setBrandInput(''); setPostLocation(''); setEventTag('');
       await fetchPosts();
       setActiveTab('feed');
     } catch (err) { alert('ERROR: ' + err.message); } finally { setUploading(false); }
@@ -1324,6 +1457,7 @@ export default function App() {
     const postComments = comments.filter((c) => c.post_id === post.id);
     const isCommentsOpen = Boolean(openCommentsByPost[post.id]);
     const canDeletePost = Boolean(user && (post.user_id === user.id || isModerator));
+    const postBrands = getPostBrands(post);
 
     return (
       <article key={post.id} className="border border-white/20 bg-[#0a0a0a]">
@@ -1359,16 +1493,16 @@ export default function App() {
 
         <div className="p-3 space-y-2.5">
           <div className="flex flex-wrap gap-1.5 items-center">
-            {post.archive_tag && (
-              <>
-                <button type="button" onClick={() => openTagFeed(post.archive_tag)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 text-white/90 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
-                  <Tag className="w-2.5 h-2.5" />{post.archive_tag}
+            {postBrands.map((brand) => (
+              <React.Fragment key={brand}>
+                <button type="button" onClick={() => openTagFeed(brand)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2 py-0.5 border border-white/30 text-white/90 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
+                  <Tag className="w-2.5 h-2.5" />{brand}
                 </button>
-                <a href={getBrandShopUrl(post.archive_tag)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-1.5 py-0.5 border border-white/20 text-white/60 hover:text-white hover:border-white transition">
+                <a href={getBrandShopUrl(brand)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-1.5 py-0.5 border border-white/20 text-white/60 hover:text-white hover:border-white transition">
                   <ShoppingBag className="w-2.5 h-2.5" />SHOP ↗
                 </a>
-              </>
-            )}
+              </React.Fragment>
+            ))}
             {post.location && (
               <button type="button" onClick={() => { setLocationFilter(post.location); setActiveTab('feed'); }} className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-0.5 border border-white/20 text-white/70 hover:border-white">
                 <MapPin className="w-2.5 h-2.5" />{post.location}
@@ -1691,7 +1825,7 @@ export default function App() {
         {activeTab === 'map' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
-              <h2 className="text-xs uppercase tracking-[0.2em] font-bold">EVENTS // SPAIN</h2>
+              <h2 className="text-xs uppercase tracking-[0.2em] font-bold">CLUBS & PARTIES // GLOBAL</h2>
               <button onClick={() => setShowAddEvent(!showAddEvent)} className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest px-2.5 py-1 border border-white/30 hover:bg-[#f4f4f4] hover:text-[#050505] transition">
                 <Plus className="w-3 h-3" />{showAddEvent ? t.close : 'ADD'}
               </button>
@@ -1699,25 +1833,25 @@ export default function App() {
             {showAddEvent && (
               <form onSubmit={handleAddEvent} className="border border-white/25 bg-[#0a0a0a] p-3 space-y-2">
                 <input type="text" required placeholder="EVENT / CLUB NAME" value={newEvent.title} onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
+                <input type="text" required placeholder="VENUE" value={newEvent.venue} onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
+                <input type="text" required placeholder="CALLE Y NÚMERO (EJ: C/ ATOCHA 125)" value={newEvent.street} onChange={(e) => setNewEvent({ ...newEvent, street: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="text" required placeholder="VENUE" value={newEvent.venue} onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
                   <input type="text" required placeholder="CITY" value={newEvent.city} onChange={(e) => setNewEvent({ ...newEvent, city: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
+                  <input type="text" required placeholder="COUNTRY" value={newEvent.country} onChange={(e) => setNewEvent({ ...newEvent, country: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <input type="text" required placeholder="SCHEDULE" value={newEvent.schedule} onChange={(e) => setNewEvent({ ...newEvent, schedule: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
                   <input type="text" placeholder="GENRE" value={newEvent.genre} onChange={(e) => setNewEvent({ ...newEvent, genre: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px] uppercase" />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <input type="text" required placeholder="LAT" value={newEvent.lat} onChange={(e) => setNewEvent({ ...newEvent, lat: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
-                  <input type="text" required placeholder="LNG" value={newEvent.lng} onChange={(e) => setNewEvent({ ...newEvent, lng: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
-                </div>
                 <input type="url" placeholder="TICKET URL" value={newEvent.ticket_url} onChange={(e) => setNewEvent({ ...newEvent, ticket_url: e.target.value })} className="w-full bg-[#050505] border border-white/20 px-2.5 py-1.5 text-[11px]" />
-                <button type="submit" className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] cp-btn-cut">SAVE EVENT</button>
+                <button type="submit" disabled={geocodingEvent} className="w-full py-2 bg-[#f4f4f4] text-[#050505] font-bold text-[10px] uppercase tracking-[0.2em] disabled:opacity-40 cp-btn-cut">
+                  {geocodingEvent ? 'LOCATING ADDRESS...' : 'SAVE EVENT'}
+                </button>
               </form>
             )}
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input type="text" placeholder="FILTER EVENT, VENUE, CITY..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 pl-9 pr-8 py-2 text-[11px] uppercase tracking-wider focus:outline-none focus:border-white" />
+              <input type="text" placeholder="FILTER EVENT, VENUE, STREET, CITY..." value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 pl-9 pr-8 py-2 text-[11px] uppercase tracking-wider focus:outline-none focus:border-white" />
               {eventSearch && <button onClick={() => setEventSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60 hover:text-white"><X className="w-3.5 h-3.5" /></button>}
             </div>
             <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -1734,6 +1868,7 @@ export default function App() {
                     <div className="space-y-1">
                       <div className="text-xs font-bold uppercase tracking-wider">{ev.title}</div>
                       <div className="text-[10px] text-white/60 uppercase">{ev.venue} // {ev.city}</div>
+                      {ev.address_line && <div className="text-[10px] text-white/75 uppercase">{ev.address_line}</div>}
                       <div className="inline-flex items-center gap-1 text-[10px] text-white/80 uppercase"><Calendar className="w-2.5 h-2.5" />{ev.schedule}</div>
                     </div>
                     <div className="flex flex-col gap-1.5 items-end shrink-0">
@@ -1766,18 +1901,64 @@ export default function App() {
               </div>
             )}
             <input type="text" placeholder="CAPTION..." value={caption} onChange={(e) => setCaption(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs focus:outline-none focus:border-white" />
-            <div className="relative">
-              <input type="text" placeholder="ARCHIVE TAG // BRAND" value={archiveTag} onFocus={() => setShowTagSuggestions(true)} onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)} onChange={(e) => { setArchiveTag(e.target.value); setShowTagSuggestions(true); }} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
-              {showTagSuggestions && uploadTagSuggestions.length > 0 && (
+
+            <div className="space-y-2 relative">
+              {selectedBrands.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedBrands.map((brand) => (
+                    <span key={brand} className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] uppercase tracking-wider border border-white/50 bg-white/10">
+                      <Tag className="w-2.5 h-2.5" />{brand}
+                      <button type="button" onClick={() => removeBrandChip(brand)} className="hover:text-red-300">
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  placeholder="ARCHIVE TAGS // BRANDS (MULTI)"
+                  value={brandInput}
+                  onFocus={() => setShowTagSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowTagSuggestions(false), 150)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addBrandChip(brandInput);
+                    }
+                  }}
+                  onChange={(e) => { setBrandInput(e.target.value); setShowTagSuggestions(true); }}
+                  className="flex-1 bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => addBrandChip(brandInput)}
+                  className="px-3 py-2 border border-white/35 text-[10px] font-bold uppercase tracking-widest hover:bg-[#f4f4f4] hover:text-[#050505]"
+                >
+                  + ADD
+                </button>
+              </div>
+              {showTagSuggestions && (uploadTagSuggestions.length > 0 || brandInput.trim()) && (
                 <div className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-[#0a0a0a] border border-white/30">
+                  {brandInput.trim() && !allAvailableTags.some((b) => b.toLowerCase() === brandInput.trim().toLowerCase()) && (
+                    <button
+                      type="button"
+                      onMouseDown={() => addBrandChip(brandInput)}
+                      className="w-full text-left px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-white bg-white/10 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2 border-b border-white/15"
+                    >
+                      <Plus className="w-3 h-3" />CREATE & TAG "{brandInput.trim()}"
+                    </button>
+                  )}
                   {uploadTagSuggestions.map((tag) => (
-                    <button key={tag} type="button" onMouseDown={() => { setArchiveTag(tag); setShowTagSuggestions(false); }} className="w-full text-left px-3 py-2 text-[11px] uppercase tracking-wider text-white/80 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2 border-b border-white/10 last:border-0">
+                    <button key={tag} type="button" onMouseDown={() => addBrandChip(tag)} className="w-full text-left px-3 py-2 text-[11px] uppercase tracking-wider text-white/80 hover:bg-[#f4f4f4] hover:text-[#050505] flex items-center gap-2 border-b border-white/10 last:border-0">
                       <Tag className="w-2.5 h-2.5" />{tag}
                     </button>
                   ))}
                 </div>
               )}
             </div>
+
             <input type="text" placeholder="LOCATION // CITY" value={postLocation} onChange={(e) => setPostLocation(e.target.value)} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
             <div className="relative">
               <input type="text" placeholder="TAG EVENT (OPTIONAL)" value={eventTag} onFocus={() => setShowEventSuggestions(true)} onBlur={() => setTimeout(() => setShowEventSuggestions(false), 150)} onChange={(e) => { setEventTag(e.target.value); setShowEventSuggestions(true); }} className="w-full bg-[#0a0a0a] border border-white/25 px-3 py-2 text-xs uppercase tracking-wider focus:outline-none focus:border-white" />
@@ -1914,12 +2095,16 @@ export default function App() {
                       {activeProfile?.member_number && (
                         <div className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 text-[9px] uppercase tracking-[0.2em] border border-white/40 bg-white/5 text-[#f4f4f4]">
                           <span className="w-1.5 h-1.5 bg-[#f4f4f4]"></span>
-                          <span>MEMBER #{String(activeProfile.member_number).padStart(3, '0')} / {String(totalMembers || activeProfile.member_number).padStart(3, '0')}</span>
+                          <span>MEMBER #{String(activeProfile.member_number).padStart(3, '0')}</span>
                         </div>
                       )}
                       <div className="flex items-center gap-4 mt-2 text-[10px] uppercase tracking-widest text-white/75">
-                        <span><strong>{getFollowerCount(activeProfileId)}</strong> FOLLOWERS</span>
-                        <span><strong>{getFollowingCount(activeProfileId)}</strong> FOLLOWING</span>
+                        <button type="button" onClick={() => setFollowModal({ open: true, type: 'followers', profileId: activeProfileId })} className="hover:underline">
+                          <strong>{getFollowerCount(activeProfileId)}</strong> FOLLOWERS
+                        </button>
+                        <button type="button" onClick={() => setFollowModal({ open: true, type: 'following', profileId: activeProfileId })} className="hover:underline">
+                          <strong>{getFollowingCount(activeProfileId)}</strong> FOLLOWING
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -2058,6 +2243,45 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {followModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm border border-white/30 bg-[#0a0a0a] p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-white/15 pb-2">
+              <span className="text-xs font-bold uppercase tracking-widest">
+                {followModal.type === 'followers' ? 'FOLLOWERS' : 'FOLLOWING'} [{followModalUsers.length}]
+              </span>
+              <button type="button" onClick={() => setFollowModal({ open: false, type: 'followers', profileId: null })} className="text-white/60 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {followModalUsers.length === 0 ? (
+              <p className="text-[11px] uppercase tracking-widest text-white/40 py-4 text-center">EMPTY LIST</p>
+            ) : (
+              <div className="max-h-64 overflow-y-auto divide-y divide-white/10">
+                {followModalUsers.map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => openUserProfile(u.id)}
+                    className="w-full py-2.5 px-2 flex items-center gap-2.5 text-left text-xs uppercase tracking-wider hover:bg-[#f4f4f4] hover:text-[#050505] transition"
+                  >
+                    {u.avatar_url ? (
+                      <img src={u.avatar_url} alt="" className="w-6 h-6 object-cover border border-white/30 shrink-0" />
+                    ) : (
+                      <div className="w-6 h-6 bg-white/10 border border-white/20 flex items-center justify-center text-[10px] font-bold shrink-0">
+                        {(u.username || 'U')[0].toUpperCase()}
+                      </div>
+                    )}
+                    <span className="font-bold truncate">@{u.username || 'anon'}</span>
+                    {u.is_private && <Lock className="w-3 h-3 ml-auto opacity-70 shrink-0" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {sharePostTarget && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
