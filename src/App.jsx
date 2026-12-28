@@ -115,39 +115,124 @@ const CYBERPUNK_STYLES = `
 }
 `;
 
-const DEFAULT_ARCHIVE_BRANDS = [
-  'Rick Owens', 'Rick Owens DRKSHDW', 'Maison Margiela', 'MM6 Maison Margiela',
-  'Enfants Riches Déprimés', 'Boris Bidjan Saberi', 'Guidi', 'Ann Demeulemeester',
-  'Yohji Yamamoto', 'Number (N)ine', 'Undercover', 'Comme des Garçons',
-  'Kapital', 'Visvim', 'Neighborhood', 'WTAPS', 'Cav Empt', 'Kiko Kostadinov',
-  'Jean Paul Gaultier', 'Balenciaga', 'Vetements', 'Raf Simons', 'Helmut Lang',
-  'Prada', 'Miu Miu', 'Saint Laurent', 'Celine', 'Dior', 'Acne Studios',
-  'Dsquared2', 'Chrome Hearts', 'Carhartt WIP', 'Timberland', 'Harley-Davidson',
-  'New Rock', 'Salomon', 'Nike', 'Adidas', "Arc'teryx", 'Stone Island',
-  'C.P. Company', 'Zara', 'Archive', 'Custom', 'Song for the Mute', 'Post Archive Faction',
-  'Hamcus', 'Julius', 'Damir Doma', 'Carol Christian Poell', 'Lemaire', 'Our Legacy',
-  'Jil Sander', 'Bottega Veneta', 'Loewe', 'Givenchy', 'Alexander McQueen', 'Ottolinger',
-  'Dion Lee', 'Marine Serre', 'Y/Project', 'Feng Chen Wang', 'Affix', 'Heliot Emil',
-];
-
 const BRAND_LINKS = {
+  // Archive, avant-garde & designer
   'Rick Owens': 'https://www.rickowens.eu',
   'Rick Owens DRKSHDW': 'https://www.rickowens.eu',
   'Maison Margiela': 'https://www.maisonmargiela.com',
   'MM6 Maison Margiela': 'https://www.maisonmargiela.com',
   'Enfants Riches Déprimés': 'https://enfantsrichesdeprimes.com',
+  'Boris Bidjan Saberi': 'https://www.borisbidjansaberi.com',
+  'Guidi': 'https://www.guidi.it',
+  'Ann Demeulemeester': 'https://www.anndemeulemeester.com',
+  'Yohji Yamamoto': 'https://www.yohjiyamamoto.co.jp',
+  'Number (N)ine': 'https://www.grailed.com/shop?query=Number%20(N)ine',
+  'Undercover': 'https://undercoverism.com',
+  'Comme des Garçons': 'https://shop.doverstreetmarket.com',
+  'Kiko Kostadinov': 'https://kikokostadinov.com',
+  'Jean Paul Gaultier': 'https://www.jeanpaulgaultier.com',
   'Balenciaga': 'https://www.balenciaga.com',
   'Vetements': 'https://vetements.com',
+  'Raf Simons': 'https://www.grailed.com/shop?query=Raf%20Simons',
+  'Helmut Lang': 'https://www.helmutlang.com',
+  'Prada': 'https://www.prada.com',
+  'Miu Miu': 'https://www.miumiu.com',
+  'Saint Laurent': 'https://www.ysl.com',
+  'Celine': 'https://www.celine.com',
+  'Dior': 'https://www.dior.com',
+  'Acne Studios': 'https://www.acnestudios.com',
   'Dsquared2': 'https://www.dsquared2.com',
+  'Chrome Hearts': 'https://www.chromehearts.com',
+  'Lemaire': 'https://www.lemaire.fr',
+  'Our Legacy': 'https://ourlegacy.com',
+  'Bottega Veneta': 'https://www.bottegaveneta.com',
+  'Loewe': 'https://www.loewe.com',
+  'Givenchy': 'https://www.givenchy.com',
+  'Alexander McQueen': 'https://www.alexandermcqueen.com',
+  'Ottolinger': 'https://ottolinger.com',
+  'Marine Serre': 'https://marineserre.com',
+  'Heliot Emil': 'https://heliotemil.com',
+  'Jil Sander': 'https://www.jilsander.com',
+  'Dries Van Noten': 'https://www.driesvannoten.com',
+  'Sacai': 'https://store.sacai.jp',
+  'Issey Miyake': 'https://store.isseymiyake.com',
+  'Vivienne Westwood': 'https://www.viviennewestwood.com',
+  'Thom Browne': 'https://www.thombrowne.com',
+  'Moncler': 'https://www.moncler.com',
+  'Damir Doma': 'https://www.grailed.com/shop?query=Damir%20Doma',
+  'Carol Christian Poell': 'https://www.grailed.com/shop?query=Carol%20Christian%20Poell',
+  'Song for the Mute': 'https://songforthemute.com',
+  'Post Archive Faction': 'https://postarchivefaction.com',
+  'Hamcus': 'https://hamcus.com',
+  'Julius': 'https://www.grailed.com/shop?query=Julius%207',
+  'Dion Lee': 'https://www.grailed.com/shop?query=Dion%20Lee',
+  'Y/Project': 'https://www.grailed.com/shop?query=Y%2FProject',
+  'Feng Chen Wang': 'https://fengchenwang.com',
+  'Affix': 'https://www.grailed.com/shop?query=Affix',
+
+  // Streetwear, skate & workwear
+  'Stüssy': 'https://www.stussy.com',
+  'Supreme': 'https://supreme.com',
+  'Palace': 'https://shop.palaceskateboards.com',
+  'Carhartt WIP': 'https://eu.carhartt-wip.com',
+  'Kith': 'https://kith.com',
+  'Cav Empt': 'https://www.cavempt.com',
+  'WTAPS': 'https://www.wtaps.com',
+  'Neighborhood': 'https://www.neighborhood.jp',
+  'Bape': 'https://bape.com',
+  'Kapital': 'https://www.kapital-webshop.jp',
+  'Visvim': 'https://shop.visvim.com',
+  'Off-White': 'https://www.off---white.com',
+  'Fear of God': 'https://fearofgod.com',
+  'A-COLD-WALL*': 'https://a-cold-wall.com',
+  'Represent': 'https://representclo.com',
+  'Corteiz': 'https://crtz.xyz',
+  'Dickies': 'https://www.dickieslife.com',
+  "Levi's": 'https://www.levi.com',
+
+  // Footwear & outdoor
+  'Nike': 'https://www.nike.com',
+  'Adidas': 'https://www.adidas.es',
+  'New Balance': 'https://www.newbalance.es',
+  'Asics': 'https://www.asics.com',
+  'Salomon': 'https://www.salomon.com',
+  "Arc'teryx": 'https://arcteryx.com',
+  'The North Face': 'https://www.thenorthface.es',
+  'Stone Island': 'https://www.stoneisland.com',
+  'C.P. Company': 'https://www.cpcompany.com',
   'Timberland': 'https://www.timberland.es',
   'Harley-Davidson': 'https://www.harley-davidson.com',
+  'New Rock': 'https://www.newrock.com',
+  'Dr. Martens': 'https://www.drmartens.com',
+  'Vans': 'https://www.vans.es',
+  'Converse': 'https://www.converse.com',
+  'UGG': 'https://www.ugg.com',
+  'Hoka': 'https://www.hoka.com',
+  'On Running': 'https://www.on.com',
+
+  // High street & retail
   'Zara': 'https://www.zara.com/es',
+  'Pull&Bear': 'https://www.pullandbear.com',
+  'Bershka': 'https://www.bershka.com',
+  'Massimo Dutti': 'https://www.massimodutti.com',
+  'Mango': 'https://shop.mango.com',
+  'Uniqlo': 'https://www.uniqlo.com/eu',
+  'COS': 'https://www.cos.com',
+  'H&M': 'https://www2.hm.com',
+  'Archive': 'https://www.grailed.com',
+  'Custom': 'https://www.grailed.com',
 };
+
+const DEFAULT_ARCHIVE_BRANDS = Object.keys(BRAND_LINKS);
 
 function getBrandShopUrl(brandName) {
   if (!brandName) return null;
-  if (BRAND_LINKS[brandName]) return BRAND_LINKS[brandName];
-  return `https://www.grailed.com/shop?query=${encodeURIComponent(brandName)}`;
+  const normalized = brandName.trim();
+  const exactKey = Object.keys(BRAND_LINKS).find(
+    (k) => k.toLowerCase() === normalized.toLowerCase()
+  );
+  if (exactKey) return BRAND_LINKS[exactKey];
+  return `https://www.grailed.com/shop?query=${encodeURIComponent(normalized)}`;
 }
 
 function getClubTicketsUrl(club) {
