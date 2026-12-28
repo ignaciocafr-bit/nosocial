@@ -44,13 +44,13 @@ const CUSTOM_BRANDS_STORAGE_KEY = 'nosocial_custom_brands_v1';
 const MOD_HANDLE = 'nosocial';
 
 const GLOBAL_CITY_PRESETS = [
-  { label: 'MADRID', lat: 40.4168, lng: -3.7038, zoom: 13 },
-  { label: 'BERLIN', lat: 52.52, lng: 13.405, zoom: 13 },
-  { label: 'LONDON', lat: 51.5072, lng: -0.1276, zoom: 13 },
-  { label: 'TOKYO', lat: 35.6762, lng: 139.6503, zoom: 13 },
-  { label: 'NYC', lat: 40.7128, lng: -74.006, zoom: 13 },
-  { label: 'PARIS', lat: 48.8566, lng: 2.3522, zoom: 13 },
-  { label: 'BARCELONA', lat: 41.3874, lng: 2.1686, zoom: 13 },
+  { label: 'MADRID', cityFilter: 'Madrid', lat: 40.4168, lng: -3.7038, zoom: 11.5 },
+  { label: 'BERLIN', cityFilter: 'Berlin', lat: 52.52, lng: 13.405, zoom: 11.5 },
+  { label: 'LONDON', cityFilter: 'London', lat: 51.5072, lng: -0.1276, zoom: 11.5 },
+  { label: 'TOKYO', cityFilter: 'Tokyo', lat: 35.6762, lng: 139.6503, zoom: 11.5 },
+  { label: 'NYC', cityFilter: 'New York', lat: 40.7128, lng: -74.006, zoom: 11.5 },
+  { label: 'PARIS', cityFilter: 'Paris', lat: 48.8566, lng: 2.3522, zoom: 11.5 },
+  { label: 'BARCELONA', cityFilter: 'Barcelona', lat: 41.3874, lng: 2.1686, zoom: 11.5 },
 ];
 
 const CYBERPUNK_STYLES = `
@@ -148,6 +148,11 @@ function getBrandShopUrl(brandName) {
   if (!brandName) return null;
   if (BRAND_LINKS[brandName]) return BRAND_LINKS[brandName];
   return `https://www.grailed.com/shop?query=${encodeURIComponent(brandName)}`;
+}
+
+function getClubTicketsUrl(club) {
+  const q = encodeURIComponent(`${club.title || ''} ${club.city || ''} tickets`);
+  return `https://www.google.com/search?q=${q}`;
 }
 
 const RADIO_STATIONS = [
@@ -548,6 +553,7 @@ export default function App() {
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);
   const moveTimerRef = useRef(null);
+  const shouldFitCityBoundsRef = useRef(false);
 
   const currentStation = RADIO_STATIONS[stationIndex] || RADIO_STATIONS[0];
 
@@ -1159,7 +1165,7 @@ export default function App() {
   const filteredEvents = useMemo(() => {
     const q = eventSearch.trim().toLowerCase();
     return events.filter((e) => {
-      const matchCity = selectedCity === 'Todas' || e.city === selectedCity;
+      const matchCity = selectedCity === 'Todas' || e.city?.toLowerCase() === selectedCity.toLowerCase();
       const matchSearch = !q || e.title?.toLowerCase().includes(q) || e.venue?.toLowerCase().includes(q) || e.address_line?.toLowerCase().includes(q) || e.city?.toLowerCase().includes(q) || e.genre?.toLowerCase().includes(q);
       return matchCity && matchSearch;
     });
@@ -1168,13 +1174,18 @@ export default function App() {
   const filteredDbClubs = useMemo(() => {
     if (!showClubsLayer) return [];
     const q = eventSearch.trim().toLowerCase();
-    if (!q) return dbClubs;
-    return dbClubs.filter((c) =>
-      c.title?.toLowerCase().includes(q) ||
-      c.venue?.toLowerCase().includes(q) ||
-      c.city?.toLowerCase().includes(q)
-    );
-  }, [dbClubs, showClubsLayer, eventSearch]);
+    return dbClubs.filter((c) => {
+      const matchCity =
+        selectedCity === 'Todas' ||
+        (c.city || '').toLowerCase().includes(selectedCity.toLowerCase());
+      const matchSearch =
+        !q ||
+        c.title?.toLowerCase().includes(q) ||
+        c.venue?.toLowerCase().includes(q) ||
+        c.city?.toLowerCase().includes(q);
+      return matchCity && matchSearch;
+    });
+  }, [dbClubs, showClubsLayer, eventSearch, selectedCity]);
 
   async function fetchGlobalClubsInBounds(bounds) {
     if (!bounds) return;
@@ -1194,7 +1205,7 @@ export default function App() {
         .lte('lat', north)
         .gte('lng', west)
         .lte('lng', east)
-        .limit(400);
+        .limit(500);
 
       if (error) {
         setClubsStatus('DB ERR');
@@ -1219,13 +1230,17 @@ export default function App() {
   }
 
   function jumpToMapPreset(preset) {
-    setSelectedCity('Todas');
+    setSelectedCity(preset.cityFilter || preset.label);
     setEventSearch('');
+    shouldFitCityBoundsRef.current = false;
     const map = mapInstanceRef.current;
     if (!map) return;
-    const targetZoom = Math.max(preset.zoom, 12);
-    map.setView([preset.lat, preset.lng], targetZoom, { animate: false });
-    fetchGlobalClubsInBounds(map.getBounds());
+    const bounds = window.L.latLngBounds(
+      [preset.lat - 0.14, preset.lng - 0.2],
+      [preset.lat + 0.14, preset.lng + 0.2]
+    );
+    map.fitBounds(bounds, { animate: false, maxZoom: 12 });
+    fetchGlobalClubsInBounds(bounds);
   }
 
   async function jumpToSearchedCity(e) {
@@ -1238,6 +1253,7 @@ export default function App() {
       if (Array.isArray(data) && data[0]) {
         const lat = parseFloat(data[0].lat);
         const lng = parseFloat(data[0].lon);
+        shouldFitCityBoundsRef.current = false;
         mapInstanceRef.current.setView([lat, lng], 12, { animate: false });
         fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds());
       }
@@ -1253,7 +1269,7 @@ export default function App() {
     if (!window.L || !mapContainerRef.current) return;
 
     if (!mapInstanceRef.current) {
-      const map = window.L.map(mapContainerRef.current, { center: [40.4168, -3.7038], zoom: 12 });
+      const map = window.L.map(mapContainerRef.current, { center: [40.4168, -3.7038], zoom: 11.5 });
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 19 }).addTo(map);
       markersLayerRef.current = window.L.layerGroup().addTo(map);
       mapInstanceRef.current = map;
@@ -1305,8 +1321,9 @@ export default function App() {
       marker.addTo(layer);
     });
 
-    if (selectedCity !== 'Todas' && validBounds.length > 0) {
-      map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 13 });
+    if (shouldFitCityBoundsRef.current && selectedCity !== 'Todas' && validBounds.length > 0) {
+      map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 12 });
+      shouldFitCityBoundsRef.current = false;
     }
   }, [activeTab, filteredEvents, filteredDbClubs, selectedCity]);
 
@@ -2013,13 +2030,22 @@ export default function App() {
                   key={preset.label}
                   type="button"
                   onClick={() => jumpToMapPreset(preset)}
-                  className="shrink-0 px-2.5 py-1 text-[9px] uppercase tracking-widest border border-[#00f0ff]/40 text-[#00f0ff]/90 hover:bg-[#00f0ff] hover:text-[#050505] transition"
+                  className={`shrink-0 px-2.5 py-1 text-[9px] uppercase tracking-widest border transition ${selectedCity.toLowerCase() === preset.cityFilter.toLowerCase() ? 'bg-[#00f0ff] text-[#050505] border-[#00f0ff] font-bold' : 'border-[#00f0ff]/40 text-[#00f0ff]/90 hover:bg-[#00f0ff] hover:text-[#050505]'}`}
                 >
                   {preset.label}
                 </button>
               ))}
               {cities.map((city) => (
-                <button key={city} onClick={() => setSelectedCity(city)} className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedCity === city ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/20 text-white/60 hover:border-white hover:text-white'}`}>{city}</button>
+                <button
+                  key={city}
+                  onClick={() => {
+                    shouldFitCityBoundsRef.current = city !== 'Todas';
+                    setSelectedCity(city);
+                  }}
+                  className={`shrink-0 px-2.5 py-1 text-[10px] uppercase tracking-widest border transition ${selectedCity === city ? 'bg-[#f4f4f4] text-[#050505] border-[#f4f4f4] font-bold' : 'border-white/20 text-white/60 hover:border-white hover:text-white'}`}
+                >
+                  {city}
+                </button>
               ))}
             </div>
 
@@ -2035,15 +2061,15 @@ export default function App() {
                 const hasAttended = activeAttendedList.includes(ev.title);
                 return (
                   <div key={ev.id} className="border border-white/20 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0">
                       <div className="text-[9px] uppercase tracking-widest text-white/45">EVENT</div>
-                      <div className="text-xs font-bold uppercase tracking-wider">{ev.title}</div>
-                      <div className="text-[10px] text-white/60 uppercase">{ev.venue} // {ev.city}</div>
-                      {ev.address_line && <div className="text-[10px] text-white/75 uppercase">{ev.address_line}</div>}
+                      <div className="text-xs font-bold uppercase tracking-wider truncate">{ev.title}</div>
+                      <div className="text-[10px] text-white/60 uppercase truncate">{ev.venue} // {ev.city}</div>
+                      {ev.address_line && <div className="text-[10px] text-white/75 uppercase truncate">{ev.address_line}</div>}
                       <div className="inline-flex items-center gap-1 text-[10px] text-white/80 uppercase"><Calendar className="w-2.5 h-2.5" />{ev.schedule}</div>
                     </div>
                     <div className="flex flex-col gap-1.5 items-end shrink-0">
-                      {ev.ticket_url && <a href={ev.ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest cp-btn-cut">TIX<ExternalLink className="w-2.5 h-2.5" /></a>}
+                      {ev.ticket_url && <a href={ev.ticket_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest cp-btn-cut">TICKETS<ExternalLink className="w-2.5 h-2.5" /></a>}
                       <button type="button" onClick={() => toggleAttendedEvent(ev.title)} className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] uppercase tracking-widest border transition ${hasAttended ? 'border-[#f4f4f4] bg-white/15 text-white font-bold' : 'border-white/25 text-white/50 hover:text-white'}`}>
                         <Check className="w-2.5 h-2.5" />{hasAttended ? 'ATTENDED' : 'MARK'}
                       </button>
@@ -2052,20 +2078,30 @@ export default function App() {
                 );
               })}
 
-              {filteredDbClubs.slice(0, 40).map((club) => (
+              {filteredDbClubs.map((club) => (
                 <div key={club.id} className="border border-[#00f0ff]/25 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <div className="text-[9px] uppercase tracking-widest text-[#00f0ff]/75">CLUB // GLOBAL DB</div>
-                    <div className="text-xs font-bold uppercase tracking-wider">{club.title}</div>
-                    <div className="text-[10px] text-white/60 uppercase">{club.venue} // {club.city}</div>
+                    <div className="text-xs font-bold uppercase tracking-wider truncate">{club.title}</div>
+                    <div className="text-[10px] text-white/60 uppercase truncate">{club.venue} // {club.city}</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => mapInstanceRef.current?.setView([club.lat, club.lng], 16)}
-                    className="shrink-0 px-2 py-1 text-[9px] uppercase tracking-widest border border-[#00f0ff]/40 text-[#00f0ff] hover:bg-[#00f0ff] hover:text-[#050505]"
-                  >
-                    LOCATE
-                  </button>
+                  <div className="flex flex-col gap-1.5 items-end shrink-0">
+                    <a
+                      href={getClubTicketsUrl(club)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#f4f4f4] text-[#050505] text-[9px] font-bold uppercase tracking-widest cp-btn-cut"
+                    >
+                      TICKETS<ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => mapInstanceRef.current?.setView([club.lat, club.lng], 14)}
+                      className="px-2 py-1 text-[9px] uppercase tracking-widest border border-[#00f0ff]/40 text-[#00f0ff] hover:bg-[#00f0ff] hover:text-[#050505]"
+                    >
+                      LOCATE
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
