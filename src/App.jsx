@@ -41,15 +41,7 @@ import NoSocialPromo916 from './NoSocialPromo916';
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const LANG_STORAGE_KEY = 'nosocial_lang_v1';
 const CUSTOM_BRANDS_STORAGE_KEY = 'nosocial_custom_brands_v1';
-const OSM_CACHE_STORAGE_KEY = 'nosocial_osm_clubs_cache_v1';
-const OSM_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 días
 const MOD_HANDLE = 'nosocial';
-
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://lz4.overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-];
 
 const GLOBAL_CITY_PRESETS = [
   { label: 'MADRID', lat: 40.4168, lng: -3.7038, zoom: 13 },
@@ -60,42 +52,6 @@ const GLOBAL_CITY_PRESETS = [
   { label: 'PARIS', lat: 48.8566, lng: 2.3522, zoom: 13 },
   { label: 'BARCELONA', lat: 41.3874, lng: 2.1686, zoom: 13 },
 ];
-
-// Fallback mínimo por ciudad para que el mapa no quede vacío si Overpass está caído/saturado
-const FALLBACK_CITY_CLUBS = {
-  BERLIN: [
-    { id: 'fb-ber-1', title: 'Berghain / Panorama Bar', venue: 'Am Wriezener Bahnhof', city: 'Berlin', lat: 52.5111, lng: 13.443, source: 'fallback' },
-    { id: 'fb-ber-2', title: 'Tresor', venue: 'Köpenicker Str. 70', city: 'Berlin', lat: 52.5105, lng: 13.4193, source: 'fallback' },
-    { id: 'fb-ber-3', title: 'Watergate', venue: 'Falckensteinstr. 49', city: 'Berlin', lat: 52.4995, lng: 13.4472, source: 'fallback' },
-    { id: 'fb-ber-4', title: 'Sisyphos', venue: 'Hauptstraße 15', city: 'Berlin', lat: 52.4961, lng: 13.4894, source: 'fallback' },
-    { id: 'fb-ber-5', title: 'KitKatClub', venue: 'Köpenicker Str. 76', city: 'Berlin', lat: 52.5103, lng: 13.4216, source: 'fallback' },
-  ],
-  LONDON: [
-    { id: 'fb-lon-1', title: 'Fabric', venue: '77A Charterhouse St', city: 'London', lat: 51.5197, lng: -0.1026, source: 'fallback' },
-    { id: 'fb-lon-2', title: 'Ministry of Sound', venue: '103 Gaunt St', city: 'London', lat: 51.4979, lng: -0.0992, source: 'fallback' },
-    { id: 'fb-lon-3', title: 'Fold', venue: 'Gillian St', city: 'London', lat: 51.4926, lng: 0.0329, source: 'fallback' },
-  ],
-  TOKYO: [
-    { id: 'fb-tyo-1', title: 'WOMB', venue: '2-16 Maruyamacho', city: 'Tokyo', lat: 35.6562, lng: 139.6952, source: 'fallback' },
-    { id: 'fb-tyo-2', title: 'Vent', venue: '3-18-19 Minami-Aoyama', city: 'Tokyo', lat: 35.6634, lng: 139.7131, source: 'fallback' },
-  ],
-  NYC: [
-    { id: 'fb-nyc-1', title: 'Basement', venue: '52-19 Flushing Ave', city: 'New York', lat: 40.7135, lng: -73.9136, source: 'fallback' },
-    { id: 'fb-nyc-2', title: 'Nowadays', venue: '56-06 Cooper Ave', city: 'New York', lat: 40.7016, lng: -73.9056, source: 'fallback' },
-  ],
-  PARIS: [
-    { id: 'fb-par-1', title: 'Rex Club', venue: '5 Bd Poissonnière', city: 'Paris', lat: 48.871, lng: 2.3478, source: 'fallback' },
-    { id: 'fb-par-2', title: 'Concrete / Dock B', venue: 'Pantin', city: 'Paris', lat: 48.895, lng: 2.404, source: 'fallback' },
-  ],
-  BARCELONA: [
-    { id: 'fb-bcn-1', title: 'Razzmatazz', venue: 'C/ dels Almogàvers 122', city: 'Barcelona', lat: 41.3979, lng: 2.1912, source: 'fallback' },
-    { id: 'fb-bcn-2', title: 'Moog', venue: "C/ de l'Arc del Teatre 3", city: 'Barcelona', lat: 41.3788, lng: 2.1763, source: 'fallback' },
-  ],
-  MADRID: [
-    { id: 'fb-mad-1', title: 'Laster Club', venue: 'C/ de la Cruz 12', city: 'Madrid', lat: 40.4163, lng: -3.7024, source: 'fallback' },
-    { id: 'fb-mad-2', title: 'Mondo Disko', venue: 'C/ de Alcalá 20', city: 'Madrid', lat: 40.4182, lng: -3.6997, source: 'fallback' },
-  ],
-};
 
 const CYBERPUNK_STYLES = `
 @keyframes cp-glitch-skew {
@@ -563,11 +519,10 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
 
   const [events, setEvents] = useState([]);
-  const [osmClubs, setOsmClubs] = useState([]);
+  const [dbClubs, setDbClubs] = useState([]);
   const [loadingClubs, setLoadingClubs] = useState(false);
   const [clubsStatus, setClubsStatus] = useState('IDLE');
   const [showClubsLayer, setShowClubsLayer] = useState(true);
-  const [mapZoom, setMapZoom] = useState(12);
   const [selectedCity, setSelectedCity] = useState('Todas');
   const [eventSearch, setEventSearch] = useState('');
   const [showAddEvent, setShowAddEvent] = useState(false);
@@ -592,8 +547,6 @@ export default function App() {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);
-  const overpassAbortRef = useRef(null);
-  const overpassCacheRef = useRef(new Map());
   const moveTimerRef = useRef(null);
 
   const currentStation = RADIO_STATIONS[stationIndex] || RADIO_STATIONS[0];
@@ -602,35 +555,6 @@ export default function App() {
     const uname = (profile?.username || '').toLowerCase();
     return uname === MOD_HANDLE;
   }, [profile]);
-
-  // Cargar caché persistente de OSM al iniciar
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(OSM_CACHE_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      const now = Date.now();
-      Object.entries(parsed || {}).forEach(([key, entry]) => {
-        if (entry && Array.isArray(entry.data) && now - (entry.ts || 0) < OSM_CACHE_TTL_MS) {
-          overpassCacheRef.current.set(key, entry.data);
-        }
-      });
-    } catch {}
-  }, []);
-
-  function saveOsmCacheEntry(key, data) {
-    overpassCacheRef.current.set(key, data);
-    try {
-      const raw = localStorage.getItem(OSM_CACHE_STORAGE_KEY);
-      const store = raw ? JSON.parse(raw) : {};
-      store[key] = { ts: Date.now(), data: data.slice(0, 120) };
-      const keys = Object.keys(store);
-      if (keys.length > 40) {
-        delete store[keys[0]];
-      }
-      localStorage.setItem(OSM_CACHE_STORAGE_KEY, JSON.stringify(store));
-    } catch {}
-  }
 
   useEffect(() => {
     if (!profile) return;
@@ -1241,119 +1165,54 @@ export default function App() {
     });
   }, [events, selectedCity, eventSearch]);
 
-  const filteredOsmClubs = useMemo(() => {
+  const filteredDbClubs = useMemo(() => {
     if (!showClubsLayer) return [];
     const q = eventSearch.trim().toLowerCase();
-    if (!q) return osmClubs;
-    return osmClubs.filter((c) =>
+    if (!q) return dbClubs;
+    return dbClubs.filter((c) =>
       c.title?.toLowerCase().includes(q) ||
       c.venue?.toLowerCase().includes(q) ||
       c.city?.toLowerCase().includes(q)
     );
-  }, [osmClubs, showClubsLayer, eventSearch]);
+  }, [dbClubs, showClubsLayer, eventSearch]);
 
-  async function fetchGlobalClubsInBounds(bounds, { force = false, presetLabel = '' } = {}) {
+  async function fetchGlobalClubsInBounds(bounds) {
     if (!bounds) return;
-    const south = bounds.getSouth().toFixed(2);
-    const west = bounds.getWest().toFixed(2);
-    const north = bounds.getNorth().toFixed(2);
-    const east = bounds.getEast().toFixed(2);
-    const key = `${south},${west},${north},${east}`;
-
-    if (!force && overpassCacheRef.current.has(key)) {
-      const cached = overpassCacheRef.current.get(key);
-      if (cached.length > 0) {
-        setOsmClubs(cached);
-        setClubsStatus(`CACHE (${cached.length})`);
-        return;
-      }
-    }
-
-    if (overpassAbortRef.current) overpassAbortRef.current.abort();
-    const controller = new AbortController();
-    overpassAbortRef.current = controller;
+    const south = bounds.getSouth();
+    const west = bounds.getWest();
+    const north = bounds.getNorth();
+    const east = bounds.getEast();
 
     setLoadingClubs(true);
-    setClubsStatus('SCANNING OSM...');
-
-    const query = `[out:json][timeout:18];nwr["amenity"="nightclub"](${south},${west},${north},${east});out center 180;`;
-    const body = `data=${encodeURIComponent(query)}`;
+    setClubsStatus('LOADING DB...');
 
     try {
-      let data = null;
-      let lastStatus = '';
+      const { data, error } = await supabase
+        .from('clubs')
+        .select('id, name, address, city, lat, lng, source')
+        .gte('lat', south)
+        .lte('lat', north)
+        .gte('lng', west)
+        .lte('lng', east)
+        .limit(400);
 
-      for (const endpoint of OVERPASS_ENDPOINTS) {
-        try {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-            body,
-            signal: controller.signal,
-          });
-          lastStatus = `${res.status}`;
-          if (res.ok) {
-            data = await res.json();
-            break;
-          }
-        } catch (err) {
-          if (err?.name === 'AbortError') throw err;
-          lastStatus = 'NET_ERR';
-        }
-      }
-
-      if (!data) {
-        const fb = presetLabel && FALLBACK_CITY_CLUBS[presetLabel] ? FALLBACK_CITY_CLUBS[presetLabel] : [];
-        if (fb.length > 0) {
-          setOsmClubs(fb);
-          setClubsStatus(`FALLBACK (${fb.length}) // OSM ${lastStatus}`);
-        } else {
-          setClubsStatus(`OSM DOWN (${lastStatus || 'ERR'})`);
-        }
+      if (error) {
+        setClubsStatus('DB ERR');
         return;
       }
 
-      const parsed = (data?.elements || [])
-        .map((el) => {
-          const lat = el.lat ?? el.center?.lat;
-          const lng = el.lon ?? el.center?.lon;
-          const tags = el.tags || {};
-          const name = tags.name || tags['name:en'] || tags.brand;
-          if (typeof lat !== 'number' || typeof lng !== 'number' || !name) return null;
-          const street = tags['addr:street']
-            ? `${tags['addr:street']} ${tags['addr:housenumber'] || ''}`.trim()
-            : '';
-          return {
-            id: `osm-${el.type}-${el.id}`,
-            title: name,
-            venue: street || 'NIGHTCLUB',
-            city: tags['addr:city'] || presetLabel || 'GLOBAL',
-            lat,
-            lng,
-            source: 'osm',
-          };
-        })
-        .filter(Boolean);
+      const parsed = (data || []).map((c) => ({
+        id: c.id,
+        title: c.name,
+        venue: c.address || 'NIGHTCLUB',
+        city: c.city || 'GLOBAL',
+        lat: c.lat,
+        lng: c.lng,
+        source: c.source || 'osm',
+      }));
 
-      if (parsed.length > 0) {
-        saveOsmCacheEntry(key, parsed);
-        setOsmClubs(parsed);
-        setClubsStatus(`OSM OK (${parsed.length})`);
-      } else {
-        const fb = presetLabel && FALLBACK_CITY_CLUBS[presetLabel] ? FALLBACK_CITY_CLUBS[presetLabel] : [];
-        setOsmClubs(fb);
-        setClubsStatus(fb.length ? `FALLBACK (${fb.length})` : '0 CLUBS IN AREA');
-      }
-    } catch (err) {
-      if (err?.name !== 'AbortError') {
-        const fb = presetLabel && FALLBACK_CITY_CLUBS[presetLabel] ? FALLBACK_CITY_CLUBS[presetLabel] : [];
-        if (fb.length > 0) {
-          setOsmClubs(fb);
-          setClubsStatus(`FALLBACK (${fb.length})`);
-        } else {
-          setClubsStatus('OSM ERR');
-        }
-      }
+      setDbClubs(parsed);
+      setClubsStatus(`DB OK (${parsed.length})`);
     } finally {
       setLoadingClubs(false);
     }
@@ -1364,15 +1223,9 @@ export default function App() {
     setEventSearch('');
     const map = mapInstanceRef.current;
     if (!map) return;
-    const targetZoom = Math.max(preset.zoom, 13);
+    const targetZoom = Math.max(preset.zoom, 12);
     map.setView([preset.lat, preset.lng], targetZoom, { animate: false });
-    setMapZoom(targetZoom);
-    const fb = FALLBACK_CITY_CLUBS[preset.label];
-    if (fb) {
-      setOsmClubs(fb);
-      setClubsStatus(`LOADING ${preset.label}...`);
-    }
-    fetchGlobalClubsInBounds(map.getBounds(), { force: true, presetLabel: preset.label });
+    fetchGlobalClubsInBounds(map.getBounds());
   }
 
   async function jumpToSearchedCity(e) {
@@ -1385,9 +1238,8 @@ export default function App() {
       if (Array.isArray(data) && data[0]) {
         const lat = parseFloat(data[0].lat);
         const lng = parseFloat(data[0].lon);
-        mapInstanceRef.current.setView([lat, lng], 13, { animate: false });
-        setMapZoom(13);
-        fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds(), { force: true, presetLabel: q.toUpperCase() });
+        mapInstanceRef.current.setView([lat, lng], 12, { animate: false });
+        fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds());
       }
     } catch {}
   }
@@ -1395,7 +1247,6 @@ export default function App() {
   useEffect(() => {
     if (activeTab !== 'map') {
       if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
-      if (overpassAbortRef.current) overpassAbortRef.current.abort();
       if (mapInstanceRef.current) { mapInstanceRef.current.remove(); mapInstanceRef.current = null; markersLayerRef.current = null; }
       return;
     }
@@ -1406,24 +1257,16 @@ export default function App() {
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 19 }).addTo(map);
       markersLayerRef.current = window.L.layerGroup().addTo(map);
       mapInstanceRef.current = map;
-      setMapZoom(12);
+
       setTimeout(() => {
-        if (mapInstanceRef.current) {
-          fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds(), { presetLabel: 'MADRID' });
-        }
-      }, 250);
+        if (mapInstanceRef.current) fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds());
+      }, 200);
 
       map.on('moveend', () => {
-        const z = map.getZoom();
-        setMapZoom(z);
         if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
         moveTimerRef.current = setTimeout(() => {
-          if (z >= 11) {
-            fetchGlobalClubsInBounds(map.getBounds());
-          } else {
-            setClubsStatus('ZOOM >= 11 FOR OSM');
-          }
-        }, 650);
+          fetchGlobalClubsInBounds(map.getBounds());
+        }, 300);
       });
     }
 
@@ -1445,11 +1288,11 @@ export default function App() {
         fillOpacity: 1,
       });
       const addrLine = ev.address_line ? `<div style="font-size:10px;opacity:.85;">${ev.address_line}</div>` : '';
-      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">EVENT // COMMUNITY</div><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:170px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">EVENT</div><div style="font-weight:bold;font-size:12px;text-transform:uppercase;">${ev.title}</div><div style="font-size:10px;opacity:.8;">${ev.venue} · ${ev.city}</div>${addrLine}<div style="font-size:10px;margin-top:4px;">${ev.schedule}</div>${ev.ticket_url ? `<a href="${ev.ticket_url}" target="_blank" style="display:inline-block;margin-top:6px;padding:3px 8px;background:#050505;color:#ffffff;text-decoration:none;font-size:9px;text-transform:uppercase;">ENTRADAS ↗</a>` : ''}</div>`);
       marker.addTo(layer);
     });
 
-    filteredOsmClubs.forEach((club) => {
+    filteredDbClubs.forEach((club) => {
       const marker = window.L.circleMarker([club.lat, club.lng], {
         radius: 5,
         fillColor: '#00f0ff',
@@ -1458,14 +1301,14 @@ export default function App() {
         opacity: 0.95,
         fillOpacity: 0.9,
       });
-      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:160px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">CLUB // ${club.source === 'fallback' ? 'INDEX' : 'GLOBAL OSM'}</div><div style="font-weight:bold;font-size:11px;text-transform:uppercase;">${club.title}</div><div style="font-size:10px;opacity:.8;">${club.venue}</div><div style="font-size:9px;opacity:.65;margin-top:2px;">${club.city}</div></div>`);
+      marker.bindPopup(`<div style="font-family:monospace;color:#050505;min-width:160px;"><div style="font-size:9px;opacity:.6;text-transform:uppercase;">CLUB // GLOBAL DB</div><div style="font-weight:bold;font-size:11px;text-transform:uppercase;">${club.title}</div><div style="font-size:10px;opacity:.8;">${club.venue}</div><div style="font-size:9px;opacity:.65;margin-top:2px;">${club.city}</div></div>`);
       marker.addTo(layer);
     });
 
     if (selectedCity !== 'Todas' && validBounds.length > 0) {
       map.fitBounds(validBounds, { padding: [30, 30], maxZoom: 13 });
     }
-  }, [activeTab, filteredEvents, filteredOsmClubs, selectedCity]);
+  }, [activeTab, filteredEvents, filteredDbClubs, selectedCity]);
 
   async function geocodeStreetAddress(street, city, country) {
     const query = [street, city, country].map((s) => (s || '').trim()).filter(Boolean).join(', ');
@@ -2117,7 +1960,7 @@ export default function App() {
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => mapInstanceRef.current && fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds(), { force: true })}
+                  onClick={() => mapInstanceRef.current && fetchGlobalClubsInBounds(mapInstanceRef.current.getBounds())}
                   className="inline-flex items-center gap-1 text-[9px] uppercase tracking-widest px-2 py-1 border border-white/25 text-white/75 hover:border-white"
                 >
                   <RefreshCw className={`w-2.5 h-2.5 ${loadingClubs ? 'animate-spin' : ''}`} />SCAN
@@ -2181,7 +2024,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center justify-between text-[9px] uppercase tracking-widest text-white/55">
-              <span>EVENTS: {filteredEvents.length} // CLUBS: {filteredOsmClubs.length}</span>
+              <span>EVENTS: {filteredEvents.length} // CLUBS: {filteredDbClubs.length}</span>
               <span>{clubsStatus}</span>
             </div>
 
@@ -2209,10 +2052,10 @@ export default function App() {
                 );
               })}
 
-              {filteredOsmClubs.slice(0, 40).map((club) => (
+              {filteredDbClubs.slice(0, 40).map((club) => (
                 <div key={club.id} className="border border-[#00f0ff]/25 bg-[#0a0a0a] p-3 flex items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <div className="text-[9px] uppercase tracking-widest text-[#00f0ff]/75">CLUB // {club.source === 'fallback' ? 'INDEX' : 'GLOBAL OSM'}</div>
+                    <div className="text-[9px] uppercase tracking-widest text-[#00f0ff]/75">CLUB // GLOBAL DB</div>
                     <div className="text-xs font-bold uppercase tracking-wider">{club.title}</div>
                     <div className="text-[10px] text-white/60 uppercase">{club.venue} // {club.city}</div>
                   </div>
